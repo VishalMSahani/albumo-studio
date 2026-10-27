@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.next-smoke/
+.artifacts/
+out/
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+FLOW_REVIEW.md
