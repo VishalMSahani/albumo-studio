@@ -56,7 +56,8 @@ export function createApiClient(
   async function ensureCsrf(): Promise<string> {
     if (csrf) return csrf;
     if (!csrfRequest) {
-      csrfRequest = (async () => {
+      const version = identityVersion;
+      const pending = (async () => {
         const response = await send("/api/auth/csrf-token");
         const payload = await response.json();
         if (!response.ok || typeof payload?.data?.csrfToken !== "string") {
@@ -65,30 +66,37 @@ export function createApiClient(
             response.status,
           );
         }
+        if (version !== identityVersion)
+          throw new ApiError("Your session changed. Please try again.", 401);
         csrf = payload.data.csrfToken;
         return csrf!;
       })().finally(() => {
-        csrfRequest = null;
+        if (csrfRequest === pending) csrfRequest = null;
       });
+      csrfRequest = pending;
     }
     return csrfRequest;
   }
   async function refreshSession() {
     if (!refreshRequest) {
+      const version = identityVersion;
       const refresh = async () => {
+        if (version !== identityVersion)
+          throw new ApiError("Your session changed. Please try again.", 401);
         await request("/api/auth/refresh", {
           method: "POST",
           body: {},
           refresh: false,
         });
       };
-      refreshRequest = (async () => {
+      const pending = (async () => {
         if (typeof navigator !== "undefined" && navigator.locks)
           await navigator.locks.request("albumo-session-refresh", refresh);
         else await refresh();
       })().finally(() => {
-        refreshRequest = null;
+        if (refreshRequest === pending) refreshRequest = null;
       });
+      refreshRequest = pending;
     }
     return refreshRequest;
   }
@@ -109,6 +117,8 @@ export function createApiClient(
       headers.set("Accept", "application/json");
       if (body !== undefined) headers.set("Content-Type", "application/json");
       if (mutating) headers.set("x-csrf-token", await ensureCsrf());
+      if (version !== identityVersion)
+        throw new ApiError("Your session changed. Please try again.", 401);
       const response = await send(path, {
         ...init,
         method,
@@ -124,6 +134,8 @@ export function createApiClient(
           response.status,
         );
       }
+      if (version !== identityVersion)
+        throw new ApiError("Your session changed. Please try again.", 401);
       if (
         response.status === 403 &&
         payload.code?.startsWith("CSRF_") &&
@@ -183,6 +195,9 @@ export function createApiClient(
       (await request<T>(path, { method: "PUT", body })).data,
     identityChanged: () => {
       identityVersion += 1;
+      csrf = null;
+      csrfRequest = null;
+      refreshRequest = null;
     },
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api-client";
+import { accessError } from "@/features/business/api";
 import { Button } from "@/components/base/buttons/button";
 export type PrintReport = {
   revision: number;
@@ -34,12 +35,16 @@ export type PrintReport = {
 };
 export function PrintChecks({
   id,
+  businessId,
+  onAccessDenied,
   revision,
   dirty,
   onReport,
   onSelect,
 }: {
   id: string;
+  businessId?: string;
+  onAccessDenied?: (error: unknown) => void;
   revision: number;
   dirty: boolean;
   onReport: (report: PrintReport | null) => void;
@@ -50,12 +55,15 @@ export function PrintChecks({
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [reload, setReload] = useState(0);
+  const root = businessId
+    ? `/api/v1/business/${encodeURIComponent(businessId)}/albums/${encodeURIComponent(id)}`
+    : `/api/studio/projects/${id}`;
   useEffect(() => {
     const c = new AbortController();
     onReport(null);
     if (dirty) return () => c.abort();
     api
-      .get<PrintReport>(`/api/studio/projects/${id}/quality`, {
+      .get<PrintReport>(`${root}/quality`, {
         signal: c.signal,
       })
       .then((value) => {
@@ -67,12 +75,15 @@ export function PrintChecks({
         }
       })
       .catch((e) => {
-        if (!c.signal.aborted) setError(errorMessage(e));
+        if (!c.signal.aborted) {
+          if (businessId && accessError(e)) onAccessDenied?.(e);
+          setError(errorMessage(e));
+        }
       });
     return () => c.abort();
-  }, [id, revision, dirty, reload, onReport]);
+  }, [root, businessId, revision, dirty, reload, onReport, onAccessDenied]);
   async function accept() {
-    if (!report || busy || !confirmed) return;
+    if (businessId || !report || busy || !confirmed) return;
     setBusy(true);
     setError("");
     try {
@@ -121,7 +132,9 @@ export function PrintChecks({
           <p className="text-sm text-muted">
             {report.profile
               ? `${report.profile.targetDpi} DPI target / ${report.profile.minimumDpi} DPI minimum. ${report.profile.bleedMm} mm bleed, ${report.profile.safeMm} mm safe margin.`
-              : "Print specifications are pending. This confirms your digital design; Albumo still needs to approve it for production."}
+              : businessId
+                ? "Print specifications are pending. Review the digital preview; production and client approval are not recorded here."
+                : "Print specifications are pending. This confirms your digital design; Albumo still needs to approve it for production."}
           </p>
           {report.issues.map((issue) => (
             <p key={issue} role="alert">
@@ -158,7 +171,13 @@ export function PrintChecks({
               ))}
             </ul>
           </details>
-          {!report.accepted && (
+          {businessId && (
+            <p className="business-field-hint">
+              These checks help you review the saved design. They do not record
+              client approval or authorize a business order.
+            </p>
+          )}
+          {!businessId && !report.accepted && (
             <>
               <label className="proof-confirm">
                 <input

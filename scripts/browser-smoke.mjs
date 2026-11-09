@@ -220,7 +220,7 @@ try {
   await until(() => {
     try { port = readFileSync(portFile, "utf8").split(/\r?\n/)[0]; return /^\d+$/.test(port); }
     catch { return false; }
-  }, "Browser debugging port");
+  }, "Browser debugging port", 240);
   const target = await (
     await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
       method: "PUT",
@@ -423,7 +423,7 @@ try {
   await click('Move to Trash');
   await waitFor("location.pathname === '/' && !!document.querySelector('#albums-title')");
   await click('Trash');
-  await waitFor("document.querySelector('.project-card h3')?.textContent === 'Keep my typed changes'");
+  await waitFor("document.querySelector('.studio-album-card h3')?.textContent === 'Keep my typed changes'");
   assert.equal(await evaluate("document.querySelectorAll('[role=dialog]').length"), 0);
   await click('Restore album');
   await waitFor("document.body?.textContent.includes('Album restored.')");
@@ -488,31 +488,32 @@ try {
   const startUrl = '/start?' + new URLSearchParams({ product: fixtureSelection.productId, choices: JSON.stringify(fixtureSelection.choices), quantity: '2', text: 'Our summer' });
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await command('Page.navigate', { url: origin + startUrl });
-  await waitFor("document.body?.textContent.includes('Create album & add photos')", 'Validated configuration');
+  await waitFor("document.body?.textContent.includes('Continue to photos')", 'Validated configuration');
   assert(await evaluate("document.body?.textContent.includes('24 photos minimum') && document.body?.textContent.includes('Hardcover')"));
-  await click('Create album & add photos');
+  await click('Continue to photos');
   await waitFor("location.pathname.endsWith('/photos') && !!document.querySelector('input[type=file]')", 'Configured project created');
   const configuredId = collectionFixture.project.id;
   const addFiles = (count, prefix) => evaluate(`(async()=>{const blob=await(await fetch('/images/family.webp')).blob(); const transfer=new DataTransfer(); for(let i=0;i<${count};i++)transfer.items.add(new File([blob], ${JSON.stringify(prefix)}+i+'.webp',{type:'image/webp'}));const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await waitFor("!document.querySelector('input[type=file]').disabled");
   collectionFixture.failUploads = true;
   await addFiles(23, 'owner-');
-  await waitFor("document.querySelectorAll('.upload-queue small').length === 23 && [...document.querySelectorAll('.upload-queue small')].every(el=>el.textContent.includes('did not finish'))", 'Interrupted batch retained');
+  await waitFor("document.querySelectorAll('.studio-upload-queue small').length === 23 && [...document.querySelectorAll('.studio-upload-queue small')].every(el=>el.textContent.includes('did not finish'))", 'Interrupted batch retained');
   const uploadOwner = accountId;
   accountId = 'queue-isolation-account';
   await go(`/projects/${configuredId}/photos`);
   await waitFor("document.body?.textContent.includes('Album unavailable')");
-  assert.equal(await evaluate("document.querySelectorAll('.upload-queue > div').length"), 0, 'Another account cannot recover these files');
+  assert.equal(await evaluate("document.querySelectorAll('.studio-upload-queue li').length"), 0, 'Another account cannot recover these files');
   accountId = uploadOwner;
   collectionFixture.failUploads = false;
   await command('Page.reload');
-  await waitFor("document.querySelector('.collection-progress strong')?.textContent==='23'", '23 owner photos ready');
+  await waitFor("document.querySelector('.studio-ready-count strong')?.textContent==='23'", '23 owner photos ready');
   assert.equal(collectionFixture.photos.length, 23, 'Reload recovery reuses upload tickets');
   assert((await evaluate('location.pathname')).endsWith('/photos'), 'Cannot advance below minimum');
-  assert.equal(await evaluate("document.querySelector('.album-steps [aria-current=step]')?.textContent"), '1Photos');
+  assert.equal(await evaluate("document.querySelector('.album-steps [aria-current=step]')?.textContent"), '2Photos');
+  await evaluate("document.querySelector('.studio-invitation summary').click()");
   await click('Create a private QR');
   await waitFor("!!document.querySelector('.invite-qr')", 'Locally generated QR');
-  const inviteUrl = await evaluate("document.querySelector('.invite-panel input[readonly]').value");
+  const inviteUrl = await evaluate("document.querySelector('.studio-invitation input[readonly]').value");
   assert(inviteUrl.includes('#' + collectionFixture.token));
   await writeFile(path.join(artifacts, 'collection-desktop.png'), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   const authCalls = calls.filter(url => url === '/api/auth/me').length;
@@ -521,12 +522,12 @@ try {
   await click('Add my moments');
   await waitFor("!!document.querySelector('input[type=file]')", 'Guest upload-only session');
   assert.equal(await evaluate('location.hash'), '');
-  assert.equal(await evaluate("document.querySelectorAll('.sidebar,.session-pill,.collection-photo-grid').length"), 0);
+  assert.equal(await evaluate("document.querySelectorAll('.sidebar,.session-pill,.studio-photo-grid').length"), 0);
   assert.equal(calls.filter(url => url === '/api/auth/me').length, authCalls, 'Guest page does not bootstrap cookie auth');
   await waitFor("!document.querySelector('input[type=file]').disabled");
   collectionFixture.failUploads = true;
   await addFiles(1, 'friend-');
-  await waitFor("document.querySelector('.upload-queue')?.textContent.includes('did not finish')");
+  await waitFor("document.querySelector('.studio-upload-queue')?.textContent.includes('did not finish')");
   collectionFixture.failUploads = false;
   await command('Page.reload');
   await waitFor("document.querySelector('.guest-status')?.textContent.includes('Added to their album')", 'Guest processing status');
@@ -538,7 +539,7 @@ try {
   await waitFor("location.pathname.endsWith('/edit') && !!document.querySelector('.album-canvas')", 'Minimum reached auto-opens designer');
   await waitFor("document.body?.textContent.includes('All changes saved')", 'Initial auto-layout saved');
   assert.equal(collectionFixture.design.pages.length, 20);
-  assert.equal(await evaluate("document.querySelector('.album-steps [aria-current=step]')?.textContent"), '2Design');
+  assert.equal(await evaluate("document.querySelector('.album-steps [aria-current=step]')?.textContent"), '3Design');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.page-strip')).flexDirection"), 'row');
   const coverTitle = value => evaluate(`(()=>{const input=document.querySelector('.design-controls input:not([type=range])');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await click('Text');
@@ -548,7 +549,8 @@ try {
   await waitFor("document.querySelector('.album-cover-title h2')?.textContent==='Our summer'");
   await click('Redo');
   await waitFor("document.querySelector('.album-cover-title h2')?.textContent==='A summer to keep'");
-  await evaluate("(()=>{const select=document.querySelector('.design-controls select');select.value='travel';select.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await click('Layouts');
+  await evaluate("(()=>{const select=document.querySelector('.template-control select');select.value='travel';select.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await waitFor("document.querySelector('.album-canvas').classList.contains('template-travel')");
   await waitFor("document.body?.textContent.includes('All changes saved')", 'Edits auto-saved');
   assert.equal(collectionFixture.design.cover.title, 'A summer to keep');
@@ -559,9 +561,13 @@ try {
     await command('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 800 });
     await delay(200);
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Editor fits at ' + width);
+    assert(await evaluate('document.documentElement.scrollHeight <= innerHeight+1'), 'Editor has no outer scrolling at ' + width);
+    await writeFile(path.join(artifacts, `designer-${width}.png`), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    assert(await evaluate("(()=>{const panel=document.querySelector('.editor-inspector').getBoundingClientRect();const tabs=document.querySelector('.editor-tool-tabs').getBoundingClientRect();return panel.height>50 && panel.bottom<=innerHeight+1 && (innerWidth>700 ? panel.left>=tabs.right-1 : panel.top>=tabs.bottom-1)})()"), 'Tool panel fits beside or below its navigation');
+    assert(await evaluate("(()=>{const stage=document.querySelector('.book-stage').getBoundingClientRect();const book=document.querySelector('.book-object').getBoundingClientRect();const strip=document.querySelector('.page-strip').getBoundingClientRect();return book.width>40 && book.height>40 && book.top>=stage.top && book.bottom<=stage.bottom+1 && strip.bottom<=innerHeight})()"), 'Book and filmstrip remain inside workspace at ' + width);
     await writeFile(path.join(artifacts, `designer-${width}.png`), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   }
-  await click('Photos');
+  await click('Layouts');
   await click('Full page');
   await waitFor("document.querySelector('.book-page').classList.contains('borderless')");
   await click('Text');
@@ -569,7 +575,7 @@ try {
   await waitFor("getComputedStyle(document.querySelector('.album-cover-title')).fontFamily.includes('Georgia')");
   await waitFor("document.body.textContent.includes('All changes saved')");
   await click('Preview book');
-  assert.equal(await evaluate("document.querySelector('.album-steps [aria-current=step]')?.textContent"), '3Preview');
+  assert.equal(await evaluate("document.querySelector('.album-steps [aria-current=step]')?.textContent"), '4Preview');
   await waitFor("!!document.querySelector('.is-preview') && !document.querySelector('.design-controls')");
   await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:3000/cart', requestStage: 'Request' }] });
   await waitFor("!!document.querySelector('.proof-confirm input')");
@@ -597,7 +603,7 @@ try {
   await waitFor("document.querySelector('.tool-modes').textContent.includes('Page 4')");
   await evaluate("(()=>{const el=document.querySelector('.text-control input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'A day worth keeping');el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   await waitFor("document.querySelectorAll('.open-book > .book-page .album-caption')[1].textContent==='A day worth keeping'");
-  await click('Photos');
+  await click('Layouts');
   await click('Full page');
   await waitFor("document.querySelectorAll('.open-book > .book-page')[1].classList.contains('borderless') && !document.querySelectorAll('.open-book > .book-page')[0].classList.contains('borderless')");
   await waitFor("document.body.textContent.includes('All changes saved')");
@@ -615,6 +621,14 @@ try {
   await waitFor("!document.querySelector('.book-stage').classList.contains('is-zoomed')");
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
   await waitFor("getComputedStyle(document.querySelector('.studio-header')).display!=='none'");
+  for (const [width,height] of [[1366,768],[1280,600],[844,390],[390,667]]) {
+    await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
+    await delay(250);
+    assert(await evaluate('document.documentElement.scrollHeight<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth+1'),'Contained workspace '+width+'x'+height);
+    assert(await evaluate("(()=>{const r=document.querySelector('.book-object').getBoundingClientRect();const stage=document.querySelector('.book-stage').getBoundingClientRect();return r.width>40 && r.height>40 && r.top>=stage.top && r.bottom<=stage.bottom+1})()"),'Fit book on short screens');
+    await writeFile(path.join(artifacts,`workspace-${width}x${height}.png`),Buffer.from((await command('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  }
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   assert.equal(await evaluate("document.querySelectorAll('.spread-thumbnail').length"),11);
   const dimension=fixtureConfiguration.options.find(o=>o.kind==='dimension');
   for(const [width,height] of [[6,9],[12,8]]) {
@@ -628,19 +642,20 @@ try {
   dimension.width=8;dimension.height=8;
   assert(collectionFixture.saveCount >= 2);
   await go(`/projects/${configuredId}/photos`);
-  await waitFor("!!document.querySelector('.collection-photo input:disabled')");
+  await waitFor("!!document.querySelector('.studio-photo-card input:disabled')");
   await waitFor("!document.querySelector('input[type=file]').disabled");
   const beforeReconnect = collectionFixture.photos.length;
   await command('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await evaluate("(()=>{const transfer=new DataTransfer();transfer.items.add(new File([new Uint8Array([1,2,3])],'reconnect.jpg',{type:'image/jpeg'}));const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  await waitFor("document.querySelector('.upload-panel')?.textContent.includes('Offline.')");
+  await waitFor("document.querySelector('.studio-upload-panel')?.textContent.includes('Offline.')");
   await command('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await waitFor("document.querySelector('.upload-queue')?.textContent.includes('Upload complete')", 'Reconnect resumes queued photo');
+  await waitFor("document.querySelector('.studio-upload-queue')?.textContent.includes('Upload complete')", 'Reconnect resumes queued photo');
   assert.equal(collectionFixture.photos.length, beforeReconnect + 1);
   const usedPhoto = collectionFixture.design.cover.photo.assetId;
   await go(`/projects/${configuredId}/edit?photo=${usedPhoto}`);
   await waitFor("!!document.querySelector('.design-controls')");
   await go(`/projects/${configuredId}/photos`);
+  await evaluate("document.querySelector('.studio-invitation summary').click()");
   await click('Close all invitation links');
   await waitFor("document.body?.textContent.includes('All invitation links are closed.')");
   await command('Page.navigate', { url: inviteUrl });

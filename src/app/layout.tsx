@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { StudioShell } from "@/components/StudioShell";
+import { DirectionProvider } from "@/components/foundations/direction/direction";
 import { SessionProvider } from "@/features/session/SessionProvider";
 import "./globals.css";
 import "./collection.css";
 import "./minimal.css";
+import "./studio-ui.css";
 
 export const metadata: Metadata = {
   title: {
@@ -18,11 +20,13 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en-US" dir="ltr">
       <body>
-        <SessionProvider>
-          <StudioShell>{children}</StudioShell>
-        </SessionProvider>
+        <DirectionProvider locale="en-US">
+          <SessionProvider>
+            <StudioShell>{children}</StudioShell>
+          </SessionProvider>
+        </DirectionProvider>
       </body>
     </html>
   );

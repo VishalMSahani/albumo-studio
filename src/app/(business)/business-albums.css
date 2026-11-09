@@ -1,0 +1,401 @@
+/* Business album chrome only. Never alter the book canvas or print appearance. */
+.business-albums,
+.business-album-setup {
+  display: grid;
+  gap: 24px;
+  font: var(--studio-body);
+}
+.business-albums .business-page-heading,
+.business-album-setup .business-page-heading {
+  margin-bottom: 0;
+}
+.business-album-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+.business-album-fields {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 24px;
+}
+.business-album-fields select {
+  min-height: 48px;
+  width: 100%;
+  padding: 12px;
+  font: inherit;
+  font-weight: 400;
+  border-radius: 8px;
+  border: 1px solid var(--business-line);
+  background: var(--color-paper);
+  color: var(--business-ink);
+}
+.business-album-fields select:disabled {
+  background: var(--business-surface);
+}
+.business-album-context {
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+  border: 1px solid var(--business-line);
+  border-radius: 16px;
+  background: var(--business-surface);
+}
+.business-album-context .configuration-summary {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.business-album-steps ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 12px;
+}
+.business-album-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: var(--studio-caption);
+  color: var(--business-muted);
+}
+.business-album-steps li > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 1px solid var(--business-line);
+  border-radius: 50%;
+}
+.business-album-steps [aria-current="step"] {
+  color: var(--business-ink);
+  font-weight: 600;
+}
+.business-album-steps [aria-current="step"] > span:first-child {
+  background: var(--business-ink);
+  color: var(--color-paper);
+  border-color: var(--business-ink);
+}
+.business-album-steps [data-complete] > span:first-child {
+  background: var(--business-surface);
+}
+.business-album-shelves {
+  display: flex;
+  gap: 8px;
+}
+.business-album-shelves .business-button[aria-pressed="true"] {
+  background: var(--business-ink);
+  color: var(--color-paper);
+}
+.business-album-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.business-album-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--business-line);
+  border-radius: 16px;
+  background: var(--color-paper);
+}
+.business-album-cover {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--business-surface);
+  font: var(--studio-caption);
+  color: var(--business-muted);
+}
+.business-album-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.business-album-card-body {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+.business-album-card h2 {
+  overflow-wrap: anywhere;
+}
+.business-album-card .business-actions {
+  gap: 8px;
+  align-items: stretch;
+}
+.business-album-card .business-actions > * {
+  flex: 1;
+}
+.business-album-card .business-actions .business-button,
+.business-album-card .business-link-button {
+  padding-inline: 12px;
+}
+.business-album-empty {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: 40px 24px;
+  border: 1px dashed var(--business-line);
+  border-radius: 16px;
+}
+.library-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-block: 16px;
+  font: var(--studio-caption);
+}
+.business-album-provenance {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 20px;
+  font: var(--studio-caption);
+  color: var(--business-muted);
+  border-bottom: 1px solid var(--business-line);
+}
+.business-shell .business-nav {
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.business-shell:has(.book-designer) {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.business-shell:has(.book-designer) .business-header {
+  width: 100%;
+  max-width: none;
+  min-height: 52px;
+  flex-shrink: 0;
+  padding-inline: 20px;
+}
+.business-shell:has(.book-designer) .business-main {
+  width: 100%;
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.business-shell:has(.book-designer) .business-toolbar {
+  padding: 8px 20px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.business-shell:has(.book-designer) .business-nav {
+  padding-inline: 20px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+.business-shell:has(.book-designer) .business-nav a {
+  min-height: 40px;
+}
+.business-shell:has(.book-designer) .business-main > div:last-child {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.business-shell:has(.book-designer) .business-footer {
+  display: none;
+}
+.business-album-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.business-shell .book-designer {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.business-shell .book-designer .designer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  gap: 16px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--business-line);
+}
+.business-shell .book-designer .project-heading {
+  min-width: 0;
+  margin: 0;
+}
+.business-shell .book-designer .project-heading h1 {
+  font: var(--studio-headline);
+  max-width: 30vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.business-shell .book-designer .project-heading p {
+  font: var(--studio-caption);
+  color: var(--business-muted);
+}
+.business-shell .book-designer .designer-save {
+  display: flex;
+  align-items: center;
+}
+.business-shell .book-designer .editor-inspector {
+  grid-column: auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  margin: 0;
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  scrollbar-width: thin;
+}
+.business-shell .editor-progress > .business-album-steps {
+  width: min(560px, 70%);
+  padding: 8px 0;
+}
+@media (max-width: 1000px) {
+  .business-album-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .business-shell .book-designer .designer-identity {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
+}
+@media (max-width: 650px) {
+  .business-album-columns,
+  .business-album-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .business-album-context {
+    padding: 20px;
+  }
+  .business-album-steps ol {
+    gap: 8px;
+  }
+  .business-album-steps li {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .business-album-empty {
+    padding: 24px 16px;
+  }
+  .business-shell .business-nav {
+    gap: 8px 16px;
+  }
+  .business-shell:has(.book-designer) .business-header {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 16px;
+  }
+  .business-shell:has(.book-designer) .business-brand-label,
+  .business-shell:has(.book-designer) .business-account > span {
+    display: none;
+  }
+  .business-shell:has(.book-designer) .business-account {
+    gap: 8px;
+  }
+  .business-shell:has(.book-designer) .business-toolbar {
+    padding: 4px 16px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .business-shell:has(.book-designer) .business-toolbar > div {
+    gap: 4px 8px;
+  }
+  .business-shell:has(.book-designer) .business-switch {
+    width: 140px;
+    flex-shrink: 0;
+  }
+  .business-shell:has(.book-designer) .business-switch select {
+    min-height: 36px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .business-shell:has(.book-designer) .business-nav {
+    padding-inline: 16px;
+    gap: 8px 16px;
+  }
+  .business-shell:has(.book-designer) .business-nav a {
+    font-size: 12px;
+  }
+  .business-shell .book-designer .designer-top {
+    padding: 8px 16px;
+    align-items: start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .business-shell .book-designer .designer-identity {
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .business-shell .book-designer .project-heading h1 {
+    max-width: 52vw;
+  }
+  .business-shell .book-designer .designer-save {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .business-shell .book-designer .designer-save > span {
+    display: none;
+  }
+  .business-shell .book-designer .designer-save button {
+    padding-inline: 10px;
+    min-height: 36px;
+    font-size: 11px;
+  }
+  .business-shell .editor-progress > .business-album-steps {
+    width: calc(100% - 32px);
+  }
+  .business-shell .editor-progress > button {
+    position: static;
+    flex-shrink: 0;
+    min-width: 72px;
+  }
+  .business-album-provenance {
+    padding: 6px 16px;
+    font-size: 10px;
+    max-height: 44px;
+    overflow: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .business-album-setup *,
+  .business-albums * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

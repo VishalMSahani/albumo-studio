@@ -4,8 +4,18 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/base/buttons/button";
+import { ButtonLink } from "@/components/base/buttons/boardui-button";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/base/segmented-control/segmented-control";
 import { errorMessage } from "@/lib/api-client";
-import { ui } from "@/lib/ui";
+import {
+  RiAddLine,
+  RiArrowRightLine,
+  RiBookOpenLine,
+  RiLoader4Line,
+} from "@remixicon/react";
 import { storefrontUrl } from "@/lib/config";
 import { SessionGate } from "@/features/session/SessionProvider";
 import { AlbumActions } from "./AlbumActions";
@@ -102,17 +112,25 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
         </div>
       )}
       {!data && !error && (
-        <p className="project-message" role="status">
-          Finding your albums…
-        </p>
+        <div className="studio-dashboard-loading" role="status">
+          <RiLoader4Line
+            className="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          <p>Finding your albums…</p>
+        </div>
       )}
       {data?.items.length === 0 && (
-        <div className="project-message empty-projects">
-          <span aria-hidden="true" className="empty-album">
-            ♡
+        <div className="studio-dashboard-empty">
+          <span aria-hidden="true" className="studio-empty-icon">
+            <RiBookOpenLine />
           </span>
           <h3>
-            {archived ? "No archived albums" : "Your next album starts here"}
+            {trash
+              ? "Trash is empty"
+              : archived
+                ? "No archived albums"
+                : "Your next album starts here"}
           </h3>
           <p>
             {trash
@@ -123,15 +141,12 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
           </p>
         </div>
       )}
-      <div className="project-grid">
+      <div className="studio-album-grid">
         {data?.items.map((project) => {
           const action = albumAction(project);
           const content = (
             <>
-              <div
-                className={`project-cover occasion-${project.occasion.toLowerCase()}`}
-                aria-hidden="true"
-              >
+              <div className="studio-album-cover" aria-hidden="true">
                 {project.coverPreviewUrl ? (
                   <img
                     className="shelf-cover-photo"
@@ -142,12 +157,14 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
                   />
                 ) : (
                   <>
-                    <span>ALBUMO</span>
+                    <RiBookOpenLine className="studio-cover-glyph" />
+                    <span>ALBUMO STUDIO</span>
                     <strong>{project.title}</strong>
+                    <small>No cover preview yet</small>
                   </>
                 )}
               </div>
-              <div className="project-card-copy">
+              <div className="studio-album-copy">
                 <span className="album-status">{albumStatus(project)}</span>
                 <h3>{project.title}</h3>
                 <p>{occasions[project.occasion]}</p>
@@ -155,7 +172,7 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
             </>
           );
           return (
-            <article className="project-card" key={project.id}>
+            <article className="studio-album-card" key={project.id}>
               {trash ? (
                 content
               ) : action.external ? (
@@ -173,12 +190,14 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
                     )}
                   </p>
                 ) : action.external ? (
-                  <a href={action.href} className={ui.button}>
+                  <a href={action.href} className="studio-action-link">
                     {action.label}
+                    <RiArrowRightLine aria-hidden="true" className="size-4" />
                   </a>
                 ) : (
-                  <Link href={action.href} className={ui.button}>
+                  <Link href={action.href} className="studio-action-link">
                     {action.label}
+                    <RiArrowRightLine aria-hidden="true" className="size-4" />
                   </Link>
                 )}
                 {project.inCart && project.cartNeedsUpdate && (
@@ -224,39 +243,45 @@ export function ProjectsDashboard() {
   return (
     <section
       id="my-albums"
-      className="album-shelf"
+      className="album-shelf studio-dashboard"
       aria-labelledby="albums-title"
     >
-      <div className="section-heading">
-        <h1 id="albums-title">Your albums</h1>
-        <a href={storefrontUrl("/products")} className={ui.button}>
-          + New album
-        </a>
-      </div>
-      <SessionGate>
-        <div className="project-tabs" role="group" aria-label="Album shelf">
-          <Button
-            color={shelf === "active" ? "secondary" : "tertiary"}
-            aria-pressed={shelf === "active"}
-            onPress={() => setShelf("active")}
-          >
-            My albums
-          </Button>
-          <Button
-            color={archived ? "secondary" : "tertiary"}
-            aria-pressed={archived}
-            onPress={() => setShelf("archived")}
-          >
-            Archived
-          </Button>
-          <Button
-            color={shelf === "trash" ? "secondary" : "tertiary"}
-            aria-pressed={shelf === "trash"}
-            onPress={() => setShelf("trash")}
-          >
-            Trash
-          </Button>
+      <header className="studio-dashboard-heading">
+        <div>
+          <span className="studio-eyebrow">Your creative home</span>
+          <h1 id="albums-title">Your albums</h1>
+          <p>
+            A place for every story. Pick up where you left off, or start
+            something new.
+          </p>
         </div>
+        <ButtonLink
+          href={storefrontUrl("/products")}
+          className="studio-new-album"
+          leadingIcon={RiAddLine}
+        >
+          New album
+        </ButtonLink>
+      </header>
+      <SessionGate>
+        <SegmentedControl
+          className="project-tabs"
+          aria-label="Album shelf"
+          selectedKeys={[shelf]}
+          onSelectionChange={(keys) => {
+            const selected = [...keys][0];
+            if (
+              selected === "active" ||
+              selected === "archived" ||
+              selected === "trash"
+            )
+              setShelf(selected);
+          }}
+        >
+          <SegmentedControlItem id="active">My albums</SegmentedControlItem>
+          <SegmentedControlItem id="archived">Archived</SegmentedControlItem>
+          <SegmentedControlItem id="trash">Trash</SegmentedControlItem>
+        </SegmentedControl>
         {shelf === "trash" && (
           <p className="trash-description">
             Albums are permanently deleted after 15 days. Order records and

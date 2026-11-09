@@ -1,3 +1,4 @@
+import type { BusinessAlbumSource } from "../../../../packages/business-album-contracts/index";
 import type { Configuration } from "../collection/types";
 import type { PageAppearance } from "./page-appearance";
 export type Placement = { assetId: string; x: number; y: number };
@@ -26,6 +27,8 @@ export type DesignPhoto = {
   previewUrl: string;
 };
 export type DesignData = {
+  businessId?: string;
+  source?: BusinessAlbumSource;
   revision: number;
   title: string;
   archived: boolean;

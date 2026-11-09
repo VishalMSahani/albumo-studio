@@ -1,5 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import {
+  RiAlertLine,
+  RiCheckLine,
+  RiFileImageLine,
+  RiLoader4Line,
+  RiUploadCloud2Line,
+} from "@remixicon/react";
 import { useStudioSession } from "@/features/session/SessionProvider";
 import {
   loadUploads,
@@ -8,6 +15,7 @@ import {
   uploadScope,
 } from "./upload-store";
 import { Button } from "@/components/base/buttons/button";
+import { ProgressBar } from "@/components/base/progress/progress";
 import { api, ApiError, API_BASE_URL, errorMessage } from "@/lib/api-client";
 type Ticket = {
   id: string;
@@ -69,6 +77,7 @@ export function UploadPhotos({
   const [rows, setRows] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const lock = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const latestRun = useRef<(rows: Upload[]) => Promise<void>>(async () => {});
@@ -260,7 +269,7 @@ export function UploadPhotos({
         );
     }
   }
-  async function choose(files: FileList | null) {
+  async function choose(files: FileList | readonly File[] | null) {
     if (!files || lock.current || busy || disabled || restoring) return;
     setError("");
     if (files.length > 100) {
@@ -283,6 +292,13 @@ export function UploadPhotos({
           state: "waiting",
           message: "Waiting",
         });
+    }
+    if (!valid.length) {
+      if (rejected.length)
+        setError(
+          "No supported photos selected. Choose JPEG, PNG or WebP, up to 15 MB each. Export HEIC photos as JPEG first.",
+        );
+      return;
     }
     const pending = rows.filter((row) => row.state !== "sent");
     if (pending.length + valid.length > 100) {
@@ -324,50 +340,163 @@ export function UploadPhotos({
         `${rejected.length} photo(s) skipped. Choose JPEG, PNG or WebP, up to 15 MB each. Export HEIC photos as JPEG first.`,
       );
   }
+  const completed = rows.filter((row) => row.state === "sent").length;
+  const failed = rows.filter((row) => row.state === "failed").length;
+  const pending = rows.length - completed;
+  const unavailable = busy || disabled || restoring;
   return (
-    <section className="upload-panel" aria-label="Upload photos">
-      <span className="upload-symbol" aria-hidden="true">
-        ＋
-      </span>
-      <h2>Add your photos</h2>
-      <p>JPEG, PNG or WebP · up to 15 MB each.</p>
-      <label className="upload-picker">
-        {busy ? "Uploading…" : "Choose photos"}
-        <input
-          aria-label="Choose photos"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          disabled={busy || disabled || restoring}
-          onChange={(event) => {
-            choose(event.target.files);
-            event.target.value = "";
-          }}
-        />
-      </label>
+    <section className="studio-upload-panel" aria-label="Upload photos">
+      <div
+        className="studio-dropzone"
+        data-drag-over={dragOver || undefined}
+        aria-busy={busy || restoring}
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("Files")) {
+            event.preventDefault();
+            if (!unavailable) setDragOver(true);
+          }
+        }}
+        onDragLeave={(event) => {
+          if (
+            !(event.relatedTarget instanceof Node) ||
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            setDragOver(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragOver(false);
+          if (!unavailable) void choose(event.dataTransfer.files);
+        }}
+      >
+        <span className="studio-upload-orbit" aria-hidden="true">
+          {busy || restoring ? (
+            <RiLoader4Line className="animate-spin motion-reduce:animate-none" />
+          ) : completed > 0 && pending === 0 ? (
+            <RiCheckLine />
+          ) : (
+            <RiUploadCloud2Line />
+          )}
+        </span>
+        <div className="studio-dropzone-copy">
+          <h2>
+            {busy
+              ? "Your photos are on their way."
+              : restoring
+                ? "Picking up where you left off…"
+                : "Bring your memories together."}
+          </h2>
+          <p>
+            {busy
+              ? "Keep this page open while your files upload."
+              : "Drop your favourite photos here, or choose them from your device."}
+          </p>
+        </div>
+        <label className="upload-picker">
+          {busy ? "Uploading…" : "Choose photos"}
+          <input
+            aria-label="Choose photos"
+            aria-describedby="studio-upload-formats"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            disabled={unavailable}
+            onChange={(event) => {
+              void choose(event.target.files);
+              event.target.value = "";
+            }}
+          />
+        </label>
+        <p id="studio-upload-formats" className="studio-upload-formats">
+          JPEG, PNG or WebP · up to 15 MB each · 100 per batch
+        </p>
+        <p className="studio-upload-heic">
+          Using HEIC? Export your photos as JPEG first.
+        </p>
+      </div>
       {!online && (
-        <p role="status">
+        <p className="studio-notice" role="status">
           Offline. Uploads resume when your connection returns.
         </p>
       )}
-      {restoring && <p role="status">Checking unfinished uploads...</p>}
-      {storageNotice && <p role="status">{storageNotice}</p>}
-      {error && <p role="alert">{error}</p>}
-      {rows.length > 0 && (
-        <p role="status">
-          {rows.filter((r) => r.state === "sent").length} of {rows.length}{" "}
-          uploaded
+      {restoring && (
+        <p className="studio-upload-status" role="status">
+          Checking unfinished uploads…
+        </p>
+      )}
+      {storageNotice && (
+        <p className="studio-notice" role="status">
+          {storageNotice}
+        </p>
+      )}
+      {error && (
+        <p className="studio-notice is-error" role="alert">
+          {error}
         </p>
       )}
       {rows.length > 0 && (
-        <div className="upload-queue" aria-live="polite">
-          {rows.map((row) => (
-            <div key={row.key}>
-              <span>{row.file.name}</span>
-              <small>{row.message}</small>
-            </div>
-          ))}
+        <div className="studio-batch-progress">
+          <div>
+            <p role="status">
+              {completed} of {rows.length} uploaded
+              {failed ? ` · ${failed} need a retry` : ""}
+            </p>
+            <span>
+              {busy
+                ? "Uploading files"
+                : pending
+                  ? "Unfinished uploads"
+                  : "Files received"}
+            </span>
+          </div>
+          <ProgressBar
+            value={completed}
+            maxValue={rows.length}
+            aria-label="Files uploaded"
+            showValueLabel={false}
+          />
+          <p>
+            Uploaded files are checked before they count as ready for your
+            design.
+          </p>
         </div>
+      )}
+      {rows.length > 0 && (
+        <details
+          className="studio-upload-queue"
+          open={pending > 0 || undefined}
+        >
+          <summary>
+            Batch details{" "}
+            <span>
+              {rows.length} {rows.length === 1 ? "photo" : "photos"}
+            </span>
+          </summary>
+          <ul>
+            {rows.map((row) => (
+              <li key={row.key} data-upload-state={row.state}>
+                <span className="studio-queue-icon" aria-hidden="true">
+                  {row.state === "sending" ? (
+                    <RiLoader4Line className="animate-spin motion-reduce:animate-none" />
+                  ) : row.state === "sent" ? (
+                    <RiCheckLine />
+                  ) : row.state === "failed" ? (
+                    <RiAlertLine />
+                  ) : (
+                    <RiFileImageLine />
+                  )}
+                </span>
+                <div>
+                  <strong title={row.file.name}>{row.file.name}</strong>
+                  <small>{row.message}</small>
+                </div>
+                <span className="studio-file-size">
+                  {(row.file.size / 1024 / 1024).toFixed(1)} MB
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {rows.some((row) => row.state !== "sent") && (
         <Button
@@ -395,10 +524,12 @@ export function UploadPhotos({
           Discard pending uploads
         </Button>
       )}
-      <p className="text-sm text-muted">
-        Unfinished photos resume on this device. Recovery lasts 24 hours;
-        expired files are cleared next time you open uploads. Guest recovery
-        needs this browser tab and an active invitation.
+      <p className="studio-recovery-note">
+        Unfinished uploads can resume on this device for 24 hours. Keep original
+        photos until uploading finishes.
+        {guestToken
+          ? " Guest recovery needs this browser tab and an active invitation."
+          : " Your originals are uploaded privately; friends can only contribute through an invitation."}
       </p>
     </section>
   );

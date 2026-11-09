@@ -6,7 +6,10 @@ import { pageWidthIn, type PageAppearance } from "./page-appearance";
 import { UploadPhotos } from "../collection/UploadPhotos";
 import { PrintChecks, type PrintReport } from "./PrintChecks";
 import { AlbumSteps } from "@/components/AlbumSteps";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BusinessAlbumSteps } from "@/features/business-albums/BusinessAlbumSteps";
+import { photoLibraryPage } from "@/features/business-albums/workflow";
+import { accessError, businessHref } from "@/features/business/api";
 import Link from "next/link";
 import { storefrontUrl } from "@/lib/config";
 import { api, ApiError, errorMessage } from "@/lib/api-client";
@@ -24,17 +27,23 @@ function Designer({
   id,
   initialPreview = false,
   replacePhoto,
+  businessId,
+  onAccessDenied,
 }: {
   id: string;
   initialPreview?: boolean;
   replacePhoto?: string;
+  businessId?: string;
+  onAccessDenied?: (error: unknown) => void;
 }) {
   const [printReport, setPrintReport] = useState<PrintReport | null>(null);
   const [guides, setGuides] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   useEffect(() => {
     if (!focusMode) return;
-    const exit = (event: KeyboardEvent) => { if (event.key === "Escape") setFocusMode(false); };
+    const exit = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFocusMode(false);
+    };
     window.addEventListener("keydown", exit);
     return () => window.removeEventListener("keydown", exit);
   }, [focusMode]);
@@ -52,16 +61,31 @@ function Designer({
   const [reload, setReload] = useState(0);
   const [photoRefresh, setPhotoRefresh] = useState(0);
   const [unusedOnly, setUnusedOnly] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const [tool, setTool] = useState<"photos" | "text">("photos");
+  const [tool, setTool] = useState<"photos" | "text" | "layout" | "details">(
+    "photos",
+  );
+  const [checksOpen, setChecksOpen] = useState(true);
   const [query, setQuery] = useState("");
+  const [libraryPage, setLibraryPage] = useState(0);
   const [history, setHistory] = useState<{
     past: AlbumDocument[];
     future: AlbumDocument[];
   }>({ past: [], future: [] });
   const locked = useRef(false);
   const mounted = useRef(false);
-  const base = `/api/studio/projects/${id}/design`;
+  const root = businessId
+    ? `/api/v1/business/${encodeURIComponent(businessId)}/albums/${encodeURIComponent(id)}`
+    : `/api/studio/projects/${id}`;
+  const base = `${root}/design`;
+  const backHref = businessId
+    ? businessHref("/business/albums", businessId)
+    : `/projects/${id}/photos`;
+  const handleAccess = useCallback(
+    (failure: unknown) => {
+      if (businessId && accessError(failure)) onAccessDenied?.(failure);
+    },
+    [businessId, onAccessDenied],
+  );
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
@@ -69,6 +93,11 @@ function Designer({
       .get<DesignData>(base, { signal: controller.signal })
       .then((value) => {
         if (controller.signal.aborted) return;
+        if (businessId && (value.businessId !== businessId || !value.source))
+          throw new ApiError(
+            "Business album ownership could not be confirmed.",
+            403,
+          );
         const initial = value.document || makeDocument(value);
         setData(value);
         setDoc(initial);
@@ -98,39 +127,79 @@ function Designer({
         setHistory({ past: [], future: [] });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(errorMessage(error));
+        if (!controller.signal.aborted) {
+          handleAccess(error);
+          setError(errorMessage(error));
+        }
       });
     return () => {
       mounted.current = false;
       controller.abort();
     };
-  }, [base, reload, replacePhoto]);
+  }, [base, reload, replacePhoto, businessId, handleAccess]);
   const loaded = !!data;
   // Refresh only signed preview URLs; never replace an in-progress design.
   useEffect(() => {
     if (!loaded) return;
-    let alive = true;
-    const timer = setInterval(
-      async () => {
-        if (document.hidden) return;
-        try {
-          const fresh = await api.get<DesignData>(base);
-          if (alive)
-            setData((value) =>
-              value ? { ...value, photos: fresh.photos } : value,
-            );
-        } catch {
-          /* Next save reports access changes. */
-        }
-      },
-      photoRefresh ? 4000 : 5 * 60_000,
-    );
-    return () => {
-      alive = false;
-      clearInterval(timer);
+    const controller = new AbortController();
+    let refreshing = false;
+    const refresh = async () => {
+      if (document.hidden || refreshing || controller.signal.aborted) return;
+      refreshing = true;
+      try {
+        const fresh = await api.get<DesignData>(base, {
+          signal: controller.signal,
+        });
+        if (businessId && (fresh.businessId !== businessId || !fresh.source))
+          throw new ApiError(
+            "Business album ownership could not be confirmed.",
+            403,
+          );
+        if (!controller.signal.aborted)
+          setData((value) =>
+            value ? { ...value, photos: fresh.photos } : value,
+          );
+      } catch (failure) {
+        if (!controller.signal.aborted) handleAccess(failure);
+      } finally {
+        refreshing = false;
+      }
     };
-  }, [base, loaded, photoRefresh]);
-  const dirty = !!doc && JSON.stringify(doc) !== saved;
+    const timer = setInterval(
+      refresh,
+      businessId ? 60_000 : photoRefresh ? 4000 : 5 * 60_000,
+    );
+    // Short-lived business previews refresh on return, not while the tab is hidden.
+    if (businessId) document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      if (businessId) document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [base, loaded, photoRefresh, businessId, handleAccess]);
+  const serialized = useMemo(() => (doc ? JSON.stringify(doc) : ""), [doc]);
+  const dirty = !!doc && serialized !== saved;
+  const used = useMemo(
+    () =>
+      new Set([
+        ...(doc?.cover.photo ? [doc.cover.photo.assetId] : []),
+        ...(doc?.pages.flatMap((page) =>
+          page.photos.map((photo) => photo.assetId),
+        ) ?? []),
+      ]),
+    [doc],
+  );
+  const library = useMemo(
+    () =>
+      photoLibraryPage(
+        data?.photos ?? [],
+        query,
+        unusedOnly,
+        used,
+        libraryPage,
+      ),
+    [data?.photos, query, unusedOnly, used, libraryPage],
+  );
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -142,7 +211,7 @@ function Designer({
     locked.current = true;
     setSaving(true);
     setError("");
-    const snapshot = JSON.stringify(doc);
+    const snapshot = serialized;
     try {
       const result = await api.put<{ revision: number }>(base, {
         baseRevision: revision,
@@ -154,6 +223,7 @@ function Designer({
       }
     } catch (error) {
       if (mounted.current) {
+        handleAccess(error);
         setError(errorMessage(error));
         if (error instanceof ApiError && error.status === 409)
           setConflict(true);
@@ -162,7 +232,16 @@ function Designer({
       locked.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [base, doc, dirty, revision, conflict, data?.archived]);
+  }, [
+    base,
+    doc,
+    dirty,
+    revision,
+    conflict,
+    data?.archived,
+    serialized,
+    handleAccess,
+  ]);
   useEffect(() => {
     if (!dirty || saving || error || conflict) return;
     const timer = setTimeout(save, 1800);
@@ -229,8 +308,8 @@ function Designer({
       <div className="project-message">
         <h1>Your design workspace</h1>
         <p role="status">{error || "Opening your photos…"}</p>
-        <Link href={`/projects/${id}/photos`} className="text-link">
-          Return to photos
+        <Link href={backHref} className="text-link">
+          {businessId ? "Return to business albums" : "Return to photos"}
         </Link>
         <Button
           color="secondary"
@@ -246,10 +325,6 @@ function Designer({
     (option) => option.kind === "dimension",
   );
   const ratio = size?.width && size.height ? size.width / size.height : 1;
-  const used = new Set([
-    ...(doc.cover.photo ? [doc.cover.photo.assetId] : []),
-    ...doc.pages.flatMap((page) => page.photos.map((photo) => photo.assetId)),
-  ]);
   const appearance =
     page?.appearance ?? (active < 0 ? doc.cover.appearance : undefined);
   function setAppearance(patch: PageAppearance) {
@@ -271,13 +346,14 @@ function Designer({
     !!doc.cover.photo &&
     doc.pages.every((p) => p.photos.length === (p.layout === "duo" ? 2 : 1));
   return (
-    <div className={`designer book-designer ${focusMode ? "focus-mode" : ""}`}>
-      <AlbumSteps current={preview ? "Preview" : "Design"} />
+    <div
+      className={`designer book-designer ${focusMode ? "focus-mode" : ""} ${preview ? "is-preview-mode" : ""}`}
+    >
       <div className="designer-top">
         <div className="designer-identity">
           <Link
             className="text-link"
-            href={`/projects/${id}/photos`}
+            href={backHref}
             onClick={(event) => {
               if (dirty) {
                 event.preventDefault();
@@ -285,7 +361,7 @@ function Designer({
               }
             }}
           >
-            ← Your photos
+            {businessId ? "← Business albums" : "← Your photos"}
           </Link>
           <header className="project-heading">
             <h1>{data.title}</h1>
@@ -298,7 +374,15 @@ function Designer({
           </header>
         </div>
         <div className="designer-save">
-          <Button color="tertiary" aria-pressed={focusMode} onPress={() => { setFocusMode(!focusMode); window.scrollTo({ top: 0 }); }}>{focusMode ? "Exit focus view" : "Focus view"}</Button>
+          <Button
+            color="tertiary"
+            aria-pressed={focusMode}
+            onPress={() => {
+              setFocusMode(!focusMode);
+            }}
+          >
+            {focusMode ? "Exit focus view" : "Focus view"}
+          </Button>
           <span role="status">
             {data.archived
               ? "Archived · read only"
@@ -316,7 +400,7 @@ function Designer({
           >
             Save design
           </Button>
-          {preview && (
+          {preview && !businessId && (
             <Button
               isLoading={adding}
               isDisabled={
@@ -350,13 +434,42 @@ function Designer({
           )}
           <Button
             color={preview ? "secondary" : "primary"}
-            onPress={() => setPreview(!preview)}
+            onPress={() => {
+              setPreview(!preview);
+              setFocusMode(false);
+              if (!preview) setChecksOpen(true);
+            }}
           >
             {preview ? "Back to editing" : "Preview book"}
           </Button>
         </div>
       </div>
-      {preview && (
+      <div className="editor-progress">
+        {businessId ? (
+          <BusinessAlbumSteps current={preview ? "Preview" : "Design"} />
+        ) : (
+          <AlbumSteps current={preview ? "Preview" : "Design"} />
+        )}
+        {preview && (
+          <Button
+            color="tertiary"
+            aria-expanded={checksOpen}
+            onPress={() => setChecksOpen(!checksOpen)}
+          >
+            {checksOpen ? "Hide checks" : "Show checks"}
+          </Button>
+        )}
+      </div>
+      {businessId && data.source && (
+        <p className="business-album-provenance">
+          {data.source.clientName} · {data.source.photoCount} confirmed photos ·
+          selection v{data.source.selectionVersion}.{" "}
+          {preview
+            ? "Digital preview only. Client design approval and business ordering are not available yet."
+            : "The final selection is preserved; no new photo uploads are needed."}
+        </p>
+      )}
+      {preview && !businessId && (!complete || dirty || saving) && (
         <p className="project-feedback">
           {!complete
             ? "Fill every photo slot before adding your album to the cart."
@@ -385,147 +498,112 @@ function Designer({
           )}
         </div>
       )}
-      <div className={`book-workspace ${preview ? "is-preview" : ""}`}>
+      <div
+        className={`book-workspace ${preview ? "is-preview" : ""} ${preview && !checksOpen ? "checks-closed" : ""}`}
+      >
         {!preview && (
-          <aside className="book-library" aria-label="Your photo library">
-            <details className="library-drawer" open>
-              <summary>
-                Photos <span>{data.photos.length}</span>
-              </summary>
-              <details className="library-upload">
-                <summary>+ Add photos</summary>
-                <UploadPhotos
-                  projectId={id}
-                  disabled={!editable}
-                  onComplete={() => setPhotoRefresh((value) => value + 1)}
-                />
-              </details>
-              <Input
-                label="Find a photo"
-                value={query}
-                onChange={setQuery}
-                placeholder="Search filename"
-              />
-              <label className="unused-filter">
-                <input
-                  type="checkbox"
-                  checked={unusedOnly}
-                  onChange={(event) => setUnusedOnly(event.target.checked)}
-                />{" "}
-                Unused only (
-                {data.photos.filter((photo) => !used.has(photo.id)).length})
-              </label>
-              <p className="library-hint">
-                Select a space, then choose a photo.
-              </p>
-              <div className="library-photos">
-                {data.photos
-                  .filter(
-                    (photo) =>
-                      photo.filename
-                        .toLowerCase()
-                        .includes(query.toLowerCase()) &&
-                      (!unusedOnly || !used.has(photo.id)),
-                  )
-                  .map((photo) => (
-                    <button
-                      type="button"
-                      key={photo.id}
+          <aside className="book-library" aria-label="Album editing tools">
+            <nav className="editor-tool-tabs" aria-label="Editing panels">
+              {(
+                [
+                  [
+                    "photos",
+                    "Photos",
+                    "M3 3h18v18H3z M3 16l5-5 4 4 3-3 6 6 M8 7h.01",
+                  ],
+                  ["text", "Text", "M5 5h14 M12 5v15 M8 20h8 M5 5v3 M19 5v3"],
+                  ["layout", "Layouts", "M3 3h18v18H3z M3 10h18 M11 10v11"],
+                  [
+                    "details",
+                    "Book",
+                    "M12 5v16 M12 5C8 2 4 3 2 4v16c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1",
+                  ],
+                ] as const
+              ).map(([value, label, icon]) => (
+                <Button
+                  key={value}
+                  color={tool === value ? "primary" : "tertiary"}
+                  aria-pressed={tool === value}
+                  onPress={() => setTool(value)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d={icon} />
+                  </svg>
+                  {label}
+                </Button>
+              ))}
+            </nav>
+            <div className={`editor-inspector design-controls panel-${tool}`}>
+              <div className="inspector-heading">
+                <h2>
+                  {tool === "photos"
+                    ? "Your photos"
+                    : tool === "text"
+                      ? "Text"
+                      : tool === "layout"
+                        ? "Page layout"
+                        : "Your album"}
+                </h2>
+                <span>
+                  {tool === "photos"
+                    ? data.photos.length
+                    : active < 0
+                      ? "Cover"
+                      : `Page ${active + 1}`}
+                </span>
+              </div>
+              {tool === "layout" && (
+                <>
+                  <label className="project-field template-control">
+                    Template
+                    <select
+                      value={doc.template}
                       disabled={!editable}
-                      aria-label={`Place ${photo.filename}`}
-                      title={photo.filename}
-                      draggable={editable}
-                      onDragStart={(event) =>
-                        event.dataTransfer.setData(
-                          "application/albumo-photo",
-                          photo.id,
-                        )
+                      onChange={(event) =>
+                        change({
+                          ...doc,
+                          template: event.target
+                            .value as AlbumDocument["template"],
+                        })
                       }
-                      onClick={() => place({ assetId: photo.id, x: 50, y: 50 })}
                     >
-                      <img
-                        src={photo.previewUrl}
-                        alt={photo.filename}
-                        loading="lazy"
-                        draggable={false}
-                        referrerPolicy="no-referrer"
-                      />
-                      {used.has(photo.id) && (
-                        <span aria-label="Used in book">✓</span>
-                      )}
-                    </button>
-                  ))}
-              </div>
-              {!data.photos.some(
-                (photo) =>
-                  photo.filename.toLowerCase().includes(query.toLowerCase()) &&
-                  (!unusedOnly || !used.has(photo.id)),
-              ) && <p role="status">No matching photos.</p>}
-            </details>
-          </aside>
-        )}
-        <div className="book-desk">
-          {!preview && (
-            <section className="design-controls" aria-label="Editing tools">
-              <div className="collection-actions">
-                <Button
-                  color="secondary"
-                  isDisabled={!editable || !history.past.length}
-                  onPress={() => moveHistory("past")}
-                >
-                  Undo
-                </Button>
-                <Button
-                  color="secondary"
-                  isDisabled={!editable || !history.future.length}
-                  onPress={() => moveHistory("future")}
-                >
-                  Redo
-                </Button>
-              </div>
-              <label className="project-field">
-                Template
-                <select
-                  value={doc.template}
-                  disabled={!editable}
-                  onChange={(event) =>
-                    change({
-                      ...doc,
-                      template: event.target.value as AlbumDocument["template"],
-                    })
-                  }
-                >
-                  <option value="everyday">Everyday</option>
-                  <option value="travel">Travel</option>
-                  <option value="celebration">Celebration</option>
-                </select>
-              </label>
-              <div className="tool-modes">
-                <Button
-                  aria-expanded={toolsOpen && tool === "photos"}
-                  color={
-                    toolsOpen && tool === "photos" ? "primary" : "secondary"
-                  }
-                  onPress={() => {
-                    setTool("photos");
-                    setToolsOpen(tool !== "photos" || !toolsOpen);
+                      <option value="everyday">Everyday</option>
+                      <option value="travel">Travel</option>
+                      <option value="celebration">Celebration</option>
+                    </select>
+                  </label>
+                </>
+              )}
+              <div hidden={tool !== "details"}>
+                <ConfigurationSummary value={data.configuration} />
+                <Link
+                  className="text-link"
+                  href={backHref}
+                  onClick={(event) => {
+                    if (dirty) {
+                      event.preventDefault();
+                      setError(
+                        "Save your changes before returning to your photos.",
+                      );
+                    }
                   }}
                 >
-                  Photos
-                </Button>
-                <Button
-                  aria-expanded={toolsOpen && tool === "text"}
-                  color={toolsOpen && tool === "text" ? "primary" : "secondary"}
-                  onPress={() => {
-                    setTool("text");
-                    setToolsOpen(tool !== "text" || !toolsOpen);
-                  }}
-                >
-                  Text
-                </Button>
-                <span>{active < 0 ? "Cover" : `Page ${active + 1}`}</span>
+                  {businessId
+                    ? "Return to business albums →"
+                    : "Manage photos & sharing →"}
+                </Link>
               </div>
-              <div hidden={!toolsOpen} className={`tool-options tool-${tool}`}>
+              <div className={`tool-options tool-${tool}`}>
                 {page ? (
                   <>
                     <label className="project-field layout-control">
@@ -607,7 +685,7 @@ function Designer({
                 )}
 
                 <fieldset
-                  className="appearance-controls photo-control"
+                  className="appearance-controls edge-control"
                   disabled={!editable}
                 >
                   <legend>Photo edges</legend>
@@ -666,9 +744,44 @@ function Designer({
                   </label>
                   <label>
                     Size (pt)
-                    <select aria-label="Text size" value={appearance?.fontSize ?? ""} onChange={event => setAppearance({ fontSize: event.target.value ? Number(event.target.value) : undefined })}>
+                    <select
+                      aria-label="Text size"
+                      value={appearance?.fontSize ?? ""}
+                      onChange={(event) =>
+                        setAppearance({
+                          fontSize: event.target.value
+                            ? Number(event.target.value)
+                            : undefined,
+                        })
+                      }
+                    >
                       <option value="">Auto</option>
-                      {Array.from(new Set([8,10,12,14,16,18,20,24,28,32,36,40,48,...(appearance?.fontSize ? [appearance.fontSize] : [])])).sort((a,b)=>a-b).map(value => <option key={value} value={value}>{value} pt</option>)}
+                      {Array.from(
+                        new Set([
+                          8,
+                          10,
+                          12,
+                          14,
+                          16,
+                          18,
+                          20,
+                          24,
+                          28,
+                          32,
+                          36,
+                          40,
+                          48,
+                          ...(appearance?.fontSize
+                            ? [appearance.fontSize]
+                            : []),
+                        ]),
+                      )
+                        .sort((a, b) => a - b)
+                        .map((value) => (
+                          <option key={value} value={value}>
+                            {value} pt
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <label>
@@ -741,6 +854,143 @@ function Designer({
                   </details>
                 )}
               </div>
+
+              <div className="library-drawer" hidden={tool !== "photos"}>
+                {!businessId && (
+                  <details className="library-upload">
+                    <summary>+ Add photos</summary>
+                    <UploadPhotos
+                      projectId={id}
+                      disabled={!editable}
+                      onComplete={() => setPhotoRefresh((value) => value + 1)}
+                    />
+                  </details>
+                )}
+                <Input
+                  label="Find a photo"
+                  value={query}
+                  onChange={(value) => {
+                    setQuery(value);
+                    setLibraryPage(0);
+                  }}
+                  placeholder="Search filename"
+                />
+                <label className="unused-filter">
+                  <input
+                    type="checkbox"
+                    checked={unusedOnly}
+                    onChange={(event) => {
+                      setUnusedOnly(event.target.checked);
+                      setLibraryPage(0);
+                    }}
+                  />{" "}
+                  Unused only (
+                  {data.photos.filter((photo) => !used.has(photo.id)).length})
+                </label>
+                <p className="library-hint">
+                  Select a space, then choose a photo.
+                </p>
+                <div className="library-photos">
+                  {library.items.map((photo) => (
+                    <button
+                      type="button"
+                      key={photo.id}
+                      disabled={!editable}
+                      aria-label={`Place ${photo.filename}`}
+                      title={photo.filename}
+                      draggable={editable}
+                      onDragStart={(event) =>
+                        event.dataTransfer.setData(
+                          "application/albumo-photo",
+                          photo.id,
+                        )
+                      }
+                      onClick={() => place({ assetId: photo.id, x: 50, y: 50 })}
+                    >
+                      <img
+                        src={photo.previewUrl}
+                        alt={photo.filename}
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                      />
+                      {used.has(photo.id) && (
+                        <span aria-label="Used in book">✓</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {!library.total && <p role="status">No matching photos.</p>}
+                {library.pages > 1 && (
+                  <nav
+                    className="library-pagination"
+                    aria-label="Photo library pages"
+                  >
+                    <Button
+                      color="tertiary"
+                      isDisabled={library.page === 0}
+                      onPress={() => setLibraryPage(library.page - 1)}
+                    >
+                      Previous photos
+                    </Button>
+                    <span role="status">
+                      {library.page + 1} / {library.pages} · {library.total}{" "}
+                      photos
+                    </span>
+                    <Button
+                      color="tertiary"
+                      isDisabled={library.page + 1 === library.pages}
+                      onPress={() => setLibraryPage(library.page + 1)}
+                    >
+                      Next photos
+                    </Button>
+                  </nav>
+                )}
+              </div>
+            </div>
+          </aside>
+        )}
+        <div className="book-desk">
+          {!preview && (
+            <section className="canvas-toolbar" aria-label="Editing tools">
+              <div className="collection-actions">
+                <Button
+                  color="secondary"
+                  isDisabled={!editable || !history.past.length}
+                  onPress={() => moveHistory("past")}
+                >
+                  Undo
+                </Button>
+                <Button
+                  color="secondary"
+                  isDisabled={!editable || !history.future.length}
+                  onPress={() => moveHistory("future")}
+                >
+                  Redo
+                </Button>
+              </div>
+              <div className="tool-modes">
+                <span>{active < 0 ? "Cover" : `Page ${active + 1}`}</span>
+                <Button
+                  color="tertiary"
+                  onPress={() => {
+                    setTool("text");
+                    setFocusMode(false);
+                  }}
+                >
+                  Edit text
+                </Button>
+                <Button
+                  color="tertiary"
+                  onPress={() => {
+                    setTool("layout");
+                    setFocusMode(false);
+                  }}
+                >
+                  Page layout
+                </Button>
+              </div>
             </section>
           )}
           <BookSpread
@@ -771,33 +1021,42 @@ function Designer({
             Digital preview. Final print proof is confirmed separately.
           </p>
         </div>
+        {preview && (
+          <aside
+            className="preview-inspector"
+            aria-label="Review and approve"
+            hidden={!checksOpen}
+          >
+            {preview && (
+              <PrintChecks
+                id={id}
+                businessId={businessId}
+                onAccessDenied={onAccessDenied}
+                revision={revision}
+                dirty={dirty || saving}
+                onReport={setPrintReport}
+                onSelect={(page, slot) => {
+                  setActive(page);
+                  setSlot(slot);
+                  setPreview(false);
+                }}
+              />
+            )}
+            {preview && printReport?.profile && (
+              <label className="proof-confirm">
+                <input
+                  type="checkbox"
+                  checked={guides}
+                  onChange={(e) => setGuides(e.target.checked)}
+                />
+                Show safe margins ({printReport.bleedWidthMm.toFixed(1)} x{" "}
+                {printReport.bleedHeightMm.toFixed(1)} mm including bleed)
+              </label>
+            )}
+            <ConfigurationSummary value={data.configuration} />
+          </aside>
+        )}
       </div>
-      {preview && (
-        <PrintChecks
-          id={id}
-          revision={revision}
-          dirty={dirty || saving}
-          onReport={setPrintReport}
-          onSelect={(page, slot) => {
-            setActive(page);
-            setSlot(slot);
-            setPreview(false);
-          }}
-        />
-      )}
-      {preview && printReport?.profile && (
-        <label className="proof-confirm">
-          <input
-            type="checkbox"
-            checked={guides}
-            onChange={(e) => setGuides(e.target.checked)}
-          />
-          Show safe margins (
-          {printReport.bleedWidthMm.toFixed(1)} x{" "}
-          {printReport.bleedHeightMm.toFixed(1)} mm including bleed)
-        </label>
-      )}
-      <ConfigurationSummary value={data.configuration} />
     </div>
   );
 }
@@ -805,10 +1064,14 @@ export function AlbumDesigner({
   id,
   initialPreview = false,
   replacePhoto,
+  businessId,
+  onAccessDenied,
 }: {
   id: string;
   initialPreview?: boolean;
   replacePhoto?: string;
+  businessId?: string;
+  onAccessDenied?: (error: unknown) => void;
 }) {
   return (
     <SessionGate>
@@ -817,6 +1080,8 @@ export function AlbumDesigner({
         id={id}
         initialPreview={initialPreview}
         replacePhoto={replacePhoto}
+        businessId={businessId}
+        onAccessDenied={onAccessDenied}
       />
     </SessionGate>
   );

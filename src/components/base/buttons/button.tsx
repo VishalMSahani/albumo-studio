@@ -35,6 +35,7 @@ export function Button({
   color = "primary",
   isLoading = false,
   type = "button",
+  render,
   ...props
 }: ButtonProps) {
   return (
@@ -42,8 +43,19 @@ export function Button({
       {...props}
       type={type}
       isPending={isLoading}
-      aria-busy={isLoading || undefined}
       data-loading={isLoading || undefined}
+      data-color={color}
+      render={(domProps, state) => {
+        const nativeProps = {
+          ...domProps,
+          "aria-busy": state.isPending || undefined,
+        };
+        return render ? (
+          render(nativeProps, state)
+        ) : (
+          <button {...nativeProps} />
+        );
+      }}
       className={cx(
         colors[color],
         "relative cursor-pointer outline-offset-4 outline-berry transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 data-[focus-visible]:outline-2 data-[pending]:cursor-wait data-[pressed]:brightness-95 motion-reduce:transition-none",

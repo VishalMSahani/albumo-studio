@@ -9,6 +9,14 @@ import { storefrontUrl } from "@/lib/config";
 
 export function StudioShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  // Business has its own neutral chrome and access boundary. The shared
+  // SessionProvider remains above both customer and business routes.
+  if (
+    pathname === "/business" ||
+    pathname.startsWith("/business/") ||
+    pathname.startsWith("/g/")
+  )
+    return children;
   if (pathname.startsWith("/collect/"))
     return (
       <main id="main" className="guest-shell">

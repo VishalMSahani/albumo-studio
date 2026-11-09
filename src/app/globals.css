@@ -1,6 +1,27 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap");
-@import "tailwindcss" source("../");
+@import "../styles/globals.css";
 @import "@albumo/tokens/theme.css";
+
+/* Keep BoardUI controls in Albumo's existing DM Sans and rose palette. */
+@theme {
+  --color-accent-50: var(--color-rose);
+  --color-accent-100: color-mix(in srgb, var(--color-berry) 12%, white);
+  --color-accent-200: color-mix(in srgb, var(--color-berry) 25%, white);
+  --color-accent-300: color-mix(in srgb, var(--color-berry) 45%, white);
+  --color-accent-400: color-mix(in srgb, var(--color-berry) 75%, white);
+  --color-accent-500: var(--color-berry);
+  --color-accent-600: color-mix(in srgb, var(--color-berry) 85%, var(--color-ink));
+  --color-accent-700: color-mix(in srgb, var(--color-berry) 70%, var(--color-ink));
+  --color-accent-800: color-mix(in srgb, var(--color-berry) 55%, var(--color-ink));
+  --color-accent-900: color-mix(in srgb, var(--color-berry) 40%, var(--color-ink));
+  --color-accent-950: color-mix(in srgb, var(--color-berry) 20%, var(--color-ink));
+}
+
+:root {
+  --font-inter: "DM Sans", Arial, sans-serif;
+  --color-segmented-control-background: var(--color-ivory);
+  --color-segmented-control-selected-background: var(--color-paper);
+}
 
 .project-heading {
   margin: 32px 0;

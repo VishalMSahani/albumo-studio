@@ -22,7 +22,9 @@ const SessionContext = createContext<{
 } | null>(null);
 import { usePathname } from "next/navigation";
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const guestUpload = usePathname().startsWith("/collect/");
+  const pathname = usePathname();
+  const guestUpload =
+    pathname.startsWith("/collect/") || pathname.startsWith("/g/");
   const [session, setSession] = useState<Session>({ state: "loading" });
   const request = useRef(0);
   const mounted = useRef(false);
@@ -50,7 +52,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
   useEffect(() => {
-    if (guestUpload) return;
+    if (guestUpload) {
+      mounted.current = false;
+      request.current++;
+      identity.current = null;
+      api.identityChanged();
+      let alive = true;
+      queueMicrotask(() => {
+        if (alive) setSession({ state: "guest" });
+      });
+      return () => {
+        alive = false;
+      };
+    }
     mounted.current = true;
     void reload();
     const focus = () => {
@@ -102,7 +116,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
             : "Checking your Albumo account."}
       </p>
       {session.state === "guest" && (
-        <a className="text-link" href={storefrontUrl("/login")} target="_blank" rel="noopener noreferrer">
+        <a
+          className="text-link"
+          href={storefrontUrl("/login")}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           Sign in to Albumo (opens a new tab) ↗
         </a>
       )}

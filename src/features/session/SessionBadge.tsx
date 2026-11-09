@@ -21,6 +21,8 @@ export function SessionBadge() {
     <a
       className="session-pill"
       href={storefrontUrl(session.state === "ready" ? "/account" : "/login")}
+      aria-label={name}
+      title={name}
     >
       <span aria-hidden="true" className="avatar">
         {session.state === "ready" ? name.charAt(0).toUpperCase() : "♡"}

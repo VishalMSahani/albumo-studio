@@ -39,8 +39,30 @@ export function BookSpread({
   } | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const book = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLElement>(null);
+  const [available, setAvailable] = useState({ width: 0, height: 0 });
   const [textOverflow, setTextOverflow] = useState(false);
   const [zoom, setZoom] = useState(100);
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      const style = getComputedStyle(element);
+      setAvailable({
+        width:
+          element.clientWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight),
+        height:
+          element.clientHeight -
+          parseFloat(style.paddingTop) -
+          parseFloat(style.paddingBottom),
+      });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const root = book.current;
     if (!root) return;
@@ -61,6 +83,22 @@ export function BookSpread({
     return () => observer.disconnect();
   }, [doc, active, ratio]);
   const spread = active < 0 ? 0 : Math.floor(active / 2) + 1;
+  useEffect(() => {
+    const rail = strip.current;
+    const selected = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!rail || !selected) return;
+    const item = selected.getBoundingClientRect();
+    const bounds = rail.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      rail.scrollLeft +=
+        item.left - bounds.left - (bounds.width - item.width) / 2;
+    }
+  }, [spread]);
+  const spreadRatio = ratio * (spread === 0 ? 1 : 2);
+  const fittedWidth = Math.max(
+    1,
+    Math.min(available.width, available.height * spreadRatio),
+  );
   const count = Math.ceil(doc.pages.length / 2);
   const first = (spread - 1) * 2;
   const byId = new Map(photos.map((photo) => [photo.id, photo]));
@@ -100,6 +138,7 @@ export function BookSpread({
               const content = photo ? (
                 <img
                   src={photo.previewUrl}
+                  decoding="async"
                   alt={decorative ? "" : photo.filename}
                   draggable={false}
                   referrerPolicy="no-referrer"
@@ -168,11 +207,32 @@ export function BookSpread({
   return (
     <div className="book-viewer">
       <div className="book-view-tools" aria-label="Book view controls">
-        <Button color="tertiary" aria-label="Zoom out" isDisabled={zoom <= 100} onPress={() => setZoom(value => value - 25)}>−</Button>
-        <Button color="tertiary" aria-label="Fit book to workspace" onPress={() => setZoom(100)}>{zoom === 100 ? "Fit" : `${zoom}%`}</Button>
-        <Button color="tertiary" aria-label="Zoom in" isDisabled={zoom >= 200} onPress={() => setZoom(value => value + 25)}>+</Button>
+        <Button
+          color="tertiary"
+          aria-label="Zoom out"
+          isDisabled={zoom <= 100}
+          onPress={() => setZoom((value) => value - 25)}
+        >
+          −
+        </Button>
+        <Button
+          color="tertiary"
+          aria-label="Fit book to workspace"
+          onPress={() => setZoom(100)}
+        >
+          {zoom === 100 ? "Fit" : `${zoom}%`}
+        </Button>
+        <Button
+          color="tertiary"
+          aria-label="Zoom in"
+          isDisabled={zoom >= 200}
+          onPress={() => setZoom((value) => value + 25)}
+        >
+          +
+        </Button>
       </div>
       <div
+        ref={stage}
         className={`book-stage ${zoom > 100 ? "is-zoomed" : ""}`}
         role="region"
         aria-label="Album book preview. Use left and right arrows to turn pages."
@@ -203,41 +263,43 @@ export function BookSpread({
             navigate(spread + (dx < 0 ? 1 : -1));
         }}
       >
-        <div
-          ref={book}
-          className={`book-object ${spread === 0 ? "closed-book" : "open-book"}`}
-          style={
-            {
-              "--book-ratio": ratio,
-              "--spread-ratio": ratio * (spread === 0 ? 1 : 2),
-              zoom: zoom / 100,
-            } as CSSProperties
-          }
-        >
-          {spread === 0 ? (
-            leaf(-1)
-          ) : (
-            <>
-              {leaf(first)}
-              {leaf(first + 1)}
-              <span className="book-gutter" aria-hidden="true" />
-            </>
-          )}
-          {turn && turn.from > 0 && spread > 0 && (
-            <div
-              key={turn.key}
-              className={`turn-leaf ${turn.forward ? "turn-forward" : "turn-back"}`}
-              aria-hidden="true"
-              onAnimationEnd={() => setTurn(null)}
-            >
-              <div className="leaf-front">
-                {leaf((turn.from - 1) * 2 + (turn.forward ? 1 : 0), true)}
+        <div className="book-stage-inner">
+          <div
+            ref={book}
+            className={`book-object ${spread === 0 ? "closed-book" : "open-book"}`}
+            style={
+              {
+                "--book-ratio": ratio,
+                "--spread-ratio": ratio * (spread === 0 ? 1 : 2),
+                width: (fittedWidth * zoom) / 100,
+              } as CSSProperties
+            }
+          >
+            {spread === 0 ? (
+              leaf(-1)
+            ) : (
+              <>
+                {leaf(first)}
+                {leaf(first + 1)}
+                <span className="book-gutter" aria-hidden="true" />
+              </>
+            )}
+            {turn && turn.from > 0 && spread > 0 && (
+              <div
+                key={turn.key}
+                className={`turn-leaf ${turn.forward ? "turn-forward" : "turn-back"}`}
+                aria-hidden="true"
+                onAnimationEnd={() => setTurn(null)}
+              >
+                <div className="leaf-front">
+                  {leaf((turn.from - 1) * 2 + (turn.forward ? 1 : 0), true)}
+                </div>
+                <div className="leaf-back">
+                  {leaf(first + (turn.forward ? 0 : 1), true)}
+                </div>
               </div>
-              <div className="leaf-back">
-                {leaf(first + (turn.forward ? 0 : 1), true)}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
       {textOverflow && (
@@ -264,7 +326,7 @@ export function BookSpread({
           Next →
         </Button>
       </div>
-      <nav className="page-strip" aria-label="Album spreads">
+      <nav ref={strip} className="page-strip" aria-label="Album spreads">
         {Array.from({ length: count + 1 }, (_, index) => (
           <Button
             key={index}
@@ -277,15 +339,42 @@ export function BookSpread({
             }
             onPress={() => navigate(index)}
           >
-            <span className={`spread-thumbnail template-${doc.template}`} aria-hidden="true">
-              {(index === 0 ? [[doc.cover.photo]] : [doc.pages[(index - 1) * 2]?.photos ?? [], doc.pages[(index - 1) * 2 + 1]?.photos ?? []]).map((placements, side) => <span className="thumbnail-page" key={side}>{placements.map((placement, position) => {
-                const photo = placement && byId.get(placement.assetId);
-                return photo ? <img key={position} src={photo.previewUrl} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ objectPosition: `${placement!.x}% ${placement!.y}%` }} /> : null;
-              })}</span>)}
+            <span
+              className={`spread-thumbnail template-${doc.template}`}
+              aria-hidden="true"
+            >
+              {(index === 0
+                ? [[doc.cover.photo]]
+                : [
+                    doc.pages[(index - 1) * 2]?.photos ?? [],
+                    doc.pages[(index - 1) * 2 + 1]?.photos ?? [],
+                  ]
+              ).map((placements, side) => (
+                <span className="thumbnail-page" key={side}>
+                  {placements.map((placement, position) => {
+                    const photo = placement && byId.get(placement.assetId);
+                    return photo ? (
+                      <img
+                        key={position}
+                        src={photo.previewUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        style={{
+                          objectPosition: `${placement!.x}% ${placement!.y}%`,
+                        }}
+                      />
+                    ) : null;
+                  })}
+                </span>
+              ))}
             </span>
-            <span>{index === 0
-              ? "Cover"
-              : `${index * 2 - 1}–${Math.min(index * 2, doc.pages.length)}`}</span>
+            <span>
+              {index === 0
+                ? "Cover"
+                : `${index * 2 - 1}–${Math.min(index * 2, doc.pages.length)}`}
+            </span>
           </Button>
         ))}
       </nav>

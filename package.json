@@ -8,11 +8,19 @@
     "start": "next start --port 3001",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/foundation.test.mjs",
-    "test:browser": "node scripts/browser-smoke.mjs"
+    "test": "node --test scripts/foundation.test.mjs scripts/galleries.test.mjs scripts/client-gallery.test.mjs scripts/studio-ui.test.mjs scripts/business-albums.test.mjs",
+    "test:business-albums": "node --test scripts/business-albums.test.mjs",
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "test:business:browser": "node scripts/business-browser.mjs",
+    "test:business:build": "node scripts/business-browser.mjs --build",
+    "test:client-gallery": "node --test scripts/client-gallery.test.mjs",
+    "test:client-gallery:browser": "node scripts/client-gallery-browser.mjs",
+    "test:galleries": "node --test scripts/galleries.test.mjs",
+    "test:galleries:browser": "node scripts/galleries-browser.mjs"
   },
   "dependencies": {
     "@albumo/tokens": "file:vendor/albumo-tokens",
+    "@remixicon/react": "^4.9.0",
     "next": "16.2.6",
     "qrcode": "^1.5.4",
     "react": "19.2.4",
