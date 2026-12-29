@@ -12,6 +12,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const cache = new Map();
+const draftStorage = Object.create(null);
+Object.defineProperties(draftStorage, {
+  getItem: { value: (key) => draftStorage[key] ?? null },
+  setItem: { value: (key, value) => { draftStorage[key] = String(value); } },
+  removeItem: { value: (key) => { delete draftStorage[key]; } },
+});
 function load(relative) {
   const filename = path.join(root, relative);
   if (cache.has(filename)) return cache.get(filename);
@@ -27,6 +33,8 @@ function load(relative) {
   vm.runInNewContext(
     output,
     {
+      URL,
+      localStorage: draftStorage,
       module: moduleRecord,
       exports: moduleRecord.exports,
       require(name) {
@@ -45,6 +53,51 @@ function load(relative) {
 }
 const { Button } = load("src/components/base/buttons/button.tsx");
 const { AlbumSteps } = load("src/components/AlbumSteps.tsx");
+const { nextPreviewSource } = load("src/features/collection/preview-source.ts");
+const { designDraftScope, readDesignDraft, storeDesignDraft, sameDesignDraft, removeDesignDraft } = load("src/features/design/design-drafts.ts");
+
+test("design drafts are isolated by account and album, and stale drafts expire", () => {
+  const account = designDraftScope("account-a", "/album-a");
+  const other = designDraftScope("account-b", "/album-a");
+  const album = designDraftScope("account-a", "/album-b");
+  const design = { version: 1, template: "everyday", cover: { title: "Summer", photo: null }, pages: [] };
+  const key = account + "tab-1";
+  assert(storeDesignDraft(key, 3, design));
+  const draft = readDesignDraft(account);
+  assert.equal(draft.revision, 3);
+  assert(sameDesignDraft(draft.document, { ...design, cover: { photo: null, title: "Summer" } }));
+  assert.equal(readDesignDraft(other), null);
+  assert.equal(readDesignDraft(album), null);
+  removeDesignDraft(key, draft.updatedAt - 1);
+  assert.equal(readDesignDraft(account).key, key, "Another tab cannot delete a newer draft");
+  draftStorage[key] = JSON.stringify({ ...draft, updatedAt: Date.now() - 49 * 60 * 60 * 1000 });
+  assert.equal(readDesignDraft(account), null);
+  assert.equal(draftStorage.getItem(key), null);
+});
+const signedPreview = (path, signature, date = "20261125T120000Z", extra = "") =>
+  `https://private.example.invalid/${path}?X-Amz-Date=${date}&X-Amz-Expires=600&X-Amz-Signature=${signature}${extra}`;
+
+test("loaded private previews keep decoded pixels across renewed signatures without extending access", () => {
+  const previous = signedPreview("album/photo/preview-v1.webp", "old");
+  const incoming = signedPreview("album/photo/preview-v1.webp", "new", "20261125T120100Z");
+  assert.equal(nextPreviewSource(previous, incoming, true, false, Date.parse("2026-11-25T12:20:00Z")), previous);
+  assert.equal(nextPreviewSource(previous, incoming, false, false, Date.parse("2026-11-25T12:01:00Z")), previous);
+  assert.equal(nextPreviewSource(previous, incoming, false, false, Date.parse("2026-11-25T12:09:30Z")), incoming, "Unloaded lazy previews renew before expiry");
+  assert.equal(nextPreviewSource(previous, incoming, true, true), incoming, "A failed image retries the latest authorized URL");
+});
+
+test("private preview reuse never hides an actual object, version, host or image transformation change", () => {
+  const previous = signedPreview("album/photo/preview-v1.webp", "old");
+  for (const incoming of [
+    signedPreview("album/photo/preview-v2.webp", "new"),
+    signedPreview("album/other/preview-v1.webp", "new"),
+    signedPreview("album/photo/preview-v1.webp", "new", undefined, "&versionId=changed"),
+    previous.replace("private.example.invalid", "other.example.invalid"),
+    "https://images.example.invalid/photo.webp?width=400",
+  ]) assert.equal(nextPreviewSource(previous, incoming, true, false), incoming);
+  assert.equal(nextPreviewSource("https://images.example.invalid/a?width=100", "https://images.example.invalid/a?width=200", true, false), "https://images.example.invalid/a?width=200");
+});
+
 
 test("collection fixtures count only active processing and selected READY photos", async () => {
   const { collectionFixture: state, handleCollection } =
@@ -122,6 +175,14 @@ test("pending Studio buttons expose busy semantics on the real native button", (
   assert.match(html, /Opening your album…/);
   // React Aria intentionally makes a pending submit a non-submit button.
   assert.match(html, /type="button"/);
+});
+
+test("Studio typography preserves readable primary and secondary button colors", () => {
+  const primary = renderToStaticMarkup(createElement(Button, {className:"text-body-medium"}, "Continue"));
+  const secondary = renderToStaticMarkup(createElement(Button, {color:"secondary",className:"text-body-medium"}, "Collect from friends"));
+  assert.match(primary, /class="[^"]*\btext-white\b/);
+  assert.match(primary, /class="[^"]*\btext-body-medium\b/);
+  assert.match(secondary, /class="[^"]*\btext-ink\b/);
 });
 
 test("idle Studio buttons preserve native submit type without claiming busy", () => {

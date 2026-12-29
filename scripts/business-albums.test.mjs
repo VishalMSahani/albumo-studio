@@ -240,6 +240,6 @@ test("business mode has no upload, customer checkout or proof-approval path and 
     /!businessId &&\s*\(?\s*<details className="library-upload"/,
   );
   assert.match(designer, /\/api\/v1\/business\//);
-  assert.match(checks, /if \(businessId \|\| !report/);
+  assert.match(checks, /if \(\s*businessId \|\|\s*!report/);
   assert.doesNotMatch(styles, /\.album-canvas\s*\{/);
 });

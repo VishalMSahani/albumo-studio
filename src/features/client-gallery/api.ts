@@ -104,6 +104,7 @@ export function createClientGalleryApi(
     body?: unknown,
     method = "GET",
     signal?: AbortSignal,
+    password?: string,
   ): Promise<unknown> {
     if (!galleryIdPattern.test(shareId) || !galleryTokenPattern.test(token))
       throw new ApiError(
@@ -129,6 +130,7 @@ export function createClientGalleryApi(
             : AbortSignal.timeout(20_000),
           headers: {
             Authorization: `GalleryLink ${token}`,
+            ...(password ? { "X-Gallery-Password": password } : {}),
             ...(body === undefined
               ? {}
               : { "Content-Type": "application/json" }),
@@ -166,9 +168,9 @@ export function createClientGalleryApi(
     return payload.data;
   }
   return {
-    async get(shareId: string, token: string, signal?: AbortSignal) {
+    async get(shareId: string, token: string, signal?: AbortSignal, password?: string) {
       return validateClientGallery(
-        await request(shareId, token, "", undefined, "GET", signal),
+        await request(shareId, token, "", undefined, "GET", signal, password),
         shareId,
       );
     },
@@ -177,9 +179,10 @@ export function createClientGalleryApi(
       token: string,
       body: SaveGallerySelection,
       signal?: AbortSignal,
+      password?: string,
     ) {
       return validateSelection(
-        await request(shareId, token, "/selection", body, "PATCH", signal),
+        await request(shareId, token, "/selection", body, "PATCH", signal, password),
         shareId,
       );
     },
@@ -188,6 +191,7 @@ export function createClientGalleryApi(
       token: string,
       body: SubmitGallerySelection,
       signal?: AbortSignal,
+      password?: string,
     ) {
       return validateSelection(
         await request(
@@ -197,6 +201,7 @@ export function createClientGalleryApi(
           body,
           "POST",
           signal,
+          password,
         ),
         shareId,
       );

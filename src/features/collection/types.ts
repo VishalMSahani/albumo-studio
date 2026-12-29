@@ -5,6 +5,7 @@ export type Selection = {
   personalText: string;
 };
 export type Configuration = {
+  productId?: string;
   productName: string;
   pageCount: number;
   minimumPhotos: number;
@@ -28,8 +29,11 @@ export type Photo = {
   status: string;
   selected: boolean;
   contributor: string;
+  isGuest?: boolean;
+  similarTo?: { filename: string; previewUrl: string } | null;
   previewUrl: string | null;
   errorCode: string | null;
+  canRetry?: boolean;
   width: number | null;
   height: number | null;
 };

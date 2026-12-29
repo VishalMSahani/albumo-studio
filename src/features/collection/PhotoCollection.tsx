@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- Private signed previews must bypass the public image optimizer. */
 "use client";
 import { AlbumSteps } from "@/components/AlbumSteps";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -21,7 +20,18 @@ import { SessionGate } from "@/features/session/SessionProvider";
 import { projects, type StudioProject } from "@/features/projects/api";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 import { UploadPhotos } from "./UploadPhotos";
+import { PrivatePhoto } from "./PrivatePhoto";
+import { usePhotoPolling } from "./usePhotoPolling";
+import { PhotoRetryButton } from "./PhotoRetryButton";
 import type { Collection } from "./types";
+
+const photoFilters = [
+  ["all", "All photos"],
+  ["mine", "My uploads"],
+  ["friends", "From friends"],
+  ["similar", "Possible duplicates"],
+] as const;
+type PhotoFilter = (typeof photoFilters)[number][0];
 
 function Photos({ id, automatic }: { id: string; automatic: boolean }) {
   const router = useRouter();
@@ -44,25 +54,41 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
   const [cursor, setCursor] = useState<string | undefined>();
   const [retry, setRetry] = useState(0);
   const mounted = useRef(false);
-  const polling = useRef(false);
+  const latestRead = useRef(0);
+  const [source, setSource] = useState<PhotoFilter>("all");
+  const [compare, setCompare] = useState<string | null>(null);
   const base = `/api/studio/projects/${id}`;
-  const refresh = useCallback(async () => {
-    if (polling.current || document.hidden) return;
-    polling.current = true;
-    try {
-      const data = await api.get<Collection>(
-        `${base}/photos${cursor ? `?after=${cursor}` : ""}`,
-      );
-      if (mounted.current) {
-        setCollection(data);
-        setLibraryError("");
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      if (document.hidden || !navigator.onLine) return;
+      const request = ++latestRead.current;
+      try {
+        const query = new URLSearchParams();
+        if (cursor) query.set("after", cursor);
+        if (source !== "all") query.set("source", source);
+        const data = await api.get<Collection>(
+          `${base}/photos${query.size ? `?${query}` : ""}`,
+          { signal },
+        );
+        if (
+          mounted.current &&
+          request === latestRead.current &&
+          !signal?.aborted
+        ) {
+          setCollection(data);
+          setLibraryError("");
+        }
+      } catch (error) {
+        if (
+          mounted.current &&
+          request === latestRead.current &&
+          (!signal?.aborted || signal.reason?.name === "TimeoutError")
+        )
+          setLibraryError(errorMessage(error));
       }
-    } catch (error) {
-      if (mounted.current) setLibraryError(errorMessage(error));
-    } finally {
-      polling.current = false;
-    }
-  }, [base, cursor]);
+    },
+    [base, cursor, source],
+  );
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
@@ -82,15 +108,11 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
       controller.abort();
     };
   }, [id, retry]);
-  useEffect(() => {
-    queueMicrotask(() => void refresh());
-    const interval = setInterval(refresh, 4000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [refresh]);
+  usePhotoPolling(refresh, {
+    active: uploading || !!collection?.processing,
+    failed: !!libraryError,
+    statusPath: base + "/photos/status",
+  });
   // Explicit navigation can use READY photos while unrelated guest assets prepare.
   // Automatic navigation waits; unresolved local batches still block both paths.
   const loadError = projectError || libraryError;
@@ -343,7 +365,7 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
               </p>
               {invite && (
                 <>
-                  <img
+                  <PrivatePhoto
                     src={invite.qr}
                     width={280}
                     height={280}
@@ -421,11 +443,54 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
             </span>
           )}
         </div>
+        <div
+          className="my-3 flex flex-wrap gap-2"
+          role="group"
+          aria-label="Filter photo library"
+        >
+          {photoFilters.map(([value, label]) => (
+            <Button
+              key={value}
+              color={source === value ? "primary" : "secondary"}
+              aria-pressed={source === value}
+              onPress={() => {
+                if (value === source) return;
+                latestRead.current++;
+                setSource(value);
+                setCursor(undefined);
+                setCollection(null);
+                setCompare(null);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {source === "similar" && (
+          <p className="mb-3 text-body-2-regular text-text-secondary">
+            Compare possible duplicates before choosing which photos to include.
+          </p>
+        )}
+        {!collection && !libraryError && (
+          <p role="status" className="text-body-2-regular">
+            Loading photos?
+          </p>
+        )}
         {collection && collection.items.length === 0 && (
           <div className="studio-library-empty">
             <RiImageLine aria-hidden="true" />
-            <h3>A home for your favourite moments.</h3>
-            <p>Upload photos above. They’ll appear here as they’re prepared.</p>
+            <h3>
+              {source === "similar"
+                ? "No possible duplicates found."
+                : source === "friends"
+                  ? "No photos from friends yet."
+                  : "No photos here yet."}
+            </h3>
+            {source === "all" && (
+              <p>
+                Upload photos above. They?ll appear here as they?re prepared.
+              </p>
+            )}
           </div>
         )}
         <div className="studio-photo-grid">
@@ -437,7 +502,7 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
             >
               <div className="studio-photo-window">
                 {photo.previewUrl ? (
-                  <img
+                  <PrivatePhoto
                     src={photo.previewUrl}
                     alt={photo.filename}
                     loading="lazy"
@@ -446,13 +511,17 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
                 ) : (
                   <span>
                     {photo.status === "FAILED"
-                      ? "Please upload this photo again"
+                      ? photo.canRetry
+                        ? "Could not prepare"
+                        : "Upload this photo again"
                       : photo.status === "CANCELLED"
                         ? "Upload cancelled"
-                        : "Preparing your photo…"}
+                        : photo.status === "UPLOADING"
+                          ? "Uploading"
+                          : "Preparing your photo…"}
                   </span>
                 )}
-                {["UPLOADING", "PROCESSING"].includes(photo.status) && (
+                {photo.status === "PROCESSING" && (
                   <span className="studio-photo-processing">
                     <RiLoader4Line
                       className="animate-spin motion-reduce:animate-none"
@@ -465,6 +534,34 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
               <div className="studio-photo-copy">
                 <strong title={photo.filename}>{photo.filename}</strong>
                 <span>From {photo.contributor}</span>
+                {photo.similarTo && (
+                  <>
+                    <Button
+                      color="secondary"
+                      aria-expanded={compare === photo.id}
+                      onPress={() =>
+                        setCompare(compare === photo.id ? null : photo.id)
+                      }
+                    >
+                      {compare === photo.id
+                        ? "Hide comparison"
+                        : "Compare similar photo"}
+                    </Button>
+                    {compare === photo.id && (
+                      <figure className="grid gap-1">
+                        <PrivatePhoto
+                          src={photo.similarTo.previewUrl}
+                          alt={photo.similarTo.filename}
+                          className="w-full rounded-lg"
+                        />
+                        <figcaption className="break-all text-caption-1-regular">
+                          {photo.similarTo.filename}
+                        </figcaption>
+                      </figure>
+                    )}
+                  </>
+                )}
+
                 {photo.usedInDesign && (
                   <Link
                     className="text-link"
@@ -472,6 +569,14 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
                   >
                     Replace in design
                   </Link>
+                )}
+                {photo.canRetry && (
+                  <PhotoRetryButton
+                    retry={async () => {
+                      await api.post(`${base}/photos/${photo.id}/retry`);
+                      await refresh();
+                    }}
+                  />
                 )}
                 {photo.status === "READY" ? (
                   <label>
@@ -491,13 +596,17 @@ function Photos({ id, automatic }: { id: string; automatic: boolean }) {
                     )}
                   </label>
                 ) : (
-                  <small>
-                    {photo.status === "FAILED"
-                      ? "Could not process · try a JPEG export"
-                      : photo.status === "CANCELLED"
-                        ? "Upload cancelled · add this photo again"
-                        : "Getting ready for your album"}
-                  </small>
+                  !photo.canRetry && (
+                    <small>
+                      {photo.status === "FAILED"
+                        ? "Could not process · try a JPEG export"
+                        : photo.status === "CANCELLED"
+                          ? "Upload cancelled · add this photo again"
+                          : photo.status === "UPLOADING"
+                            ? "Waiting for the file"
+                            : "Uploaded · preparing"}
+                    </small>
+                  )
                 )}
               </div>
             </article>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   createContext,
@@ -61,14 +62,13 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
       <a className="skip-link" href="#business-main">
         Skip to content
       </a>
-      <header className="business-header">
-        <Link href="/business" className="business-brand">
-          <span aria-hidden="true" />
-          Albumo <span className="business-brand-label">/ Business</span>
+      <header className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-b border-border-button-default px-4 py-3 sm:px-8">
+        <Link href="/business" className="inline-flex min-h-11 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring" aria-label="Albumo Partner workspace">
+          <Image src="/albumo_partner_logo.png" alt="Albumo Partner" width={210} height={42} priority className="h-auto w-40 sm:w-48" />
         </Link>
-        <div className="business-account">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-caption-1-medium text-text-secondary sm:text-body-2-medium">
           {session.state === "ready" && (
-            <span>{session.user.name || "Albumo account"}</span>
+            <span className="max-w-40 truncate" title={session.user.name || "Albumo account"}>{session.user.name || "Albumo account"}</span>
           )}
           <a href={storefrontUrl("/account")}>Account</a>
           <Link href="/">My albums</Link>
@@ -326,7 +326,7 @@ function AuthorizedBusiness({ children }: { children: ReactNode }) {
         </BusinessNotice>
       ) : (
         <Context.Provider value={{ business, updateBusiness, invalidate }}>
-          <div className="business-toolbar">
+          <div className="business-toolbar !mb-3">
             <div>
               <strong>{business.displayName}</strong>
               <span className="business-status">
@@ -351,14 +351,19 @@ function AuthorizedBusiness({ children }: { children: ReactNode }) {
             )}
           </div>
           {business.status !== "SUSPENDED" && (
-            <nav className="business-nav" aria-label="Business navigation">
+            <nav className="mb-6 flex max-w-full gap-1 overflow-x-auto border-b border-border-button-default pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Business navigation">
+              {business.status === "ACTIVE" && (
+                <Link className="shrink-0 rounded-xl px-3 py-2.5 text-body-2-medium text-text-secondary outline-none transition-colors hover:bg-background-secondary-default aria-[current=page]:bg-background-secondary-default aria-[current=page]:text-accent-600 focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none" href={businessHref("/business/galleries", business.businessId)} aria-current={pathname.startsWith("/business/galleries") ? "page" : undefined}>Galleries</Link>
+              )}
               <Link
+                className="shrink-0 rounded-xl px-3 py-2.5 text-body-2-medium text-text-secondary outline-none transition-colors hover:bg-background-secondary-default aria-[current=page]:bg-background-secondary-default aria-[current=page]:text-accent-600 focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none"
                 href={businessHref("/business", business.businessId)}
                 aria-current={pathname === "/business" ? "page" : undefined}
               >
                 Overview
               </Link>
               <Link
+                className="shrink-0 rounded-xl px-3 py-2.5 text-body-2-medium text-text-secondary outline-none transition-colors hover:bg-background-secondary-default aria-[current=page]:bg-background-secondary-default aria-[current=page]:text-accent-600 focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none"
                 href={businessHref(
                   business.status === "PENDING_SETUP"
                     ? "/business/onboarding"
@@ -378,21 +383,7 @@ function AuthorizedBusiness({ children }: { children: ReactNode }) {
               </Link>
               {business.status === "ACTIVE" && (
                 <Link
-                  href={businessHref(
-                    "/business/galleries",
-                    business.businessId,
-                  )}
-                  aria-current={
-                    pathname.startsWith("/business/galleries")
-                      ? "page"
-                      : undefined
-                  }
-                >
-                  Galleries
-                </Link>
-              )}
-              {business.status === "ACTIVE" && (
-                <Link
+                  className="shrink-0 rounded-xl px-3 py-2.5 text-body-2-medium text-text-secondary outline-none transition-colors hover:bg-background-secondary-default aria-[current=page]:bg-background-secondary-default aria-[current=page]:text-accent-600 focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none"
                   href={businessHref("/business/albums", business.businessId)}
                   aria-current={
                     pathname.startsWith("/business/albums") ? "page" : undefined

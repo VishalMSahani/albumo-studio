@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- Temporary local photo previews use object URLs. */
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -7,7 +8,7 @@ import {
   RiLoader4Line,
   RiUploadCloud2Line,
 } from "@remixicon/react";
-import { useStudioSession } from "@/features/session/SessionProvider";
+import { useStudioAccountId } from "@/features/session/SessionProvider";
 import {
   loadUploads,
   saveUploads,
@@ -29,6 +30,28 @@ type Upload = {
   state: "waiting" | "sending" | "sent" | "failed";
   message: string;
 };
+const PHOTO_TYPES =
+  "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
+
+function uploadMime(file: File) {
+  if (
+    [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/heic",
+      "image/heif",
+    ].includes(file.type)
+  )
+    return file.type;
+  if (
+    (!file.type || file.type === "application/octet-stream") &&
+    /\.hei[cf]$/i.test(file.name)
+  )
+    return "image/heic";
+  return null;
+}
+
 export async function guestRequest<T>(
   path: string,
   token?: string,
@@ -62,14 +85,16 @@ export function UploadPhotos({
   onBusy,
   onComplete,
   disabled = false,
+  compact = false,
 }: {
   projectId?: string;
   guestToken?: string;
   onBusy?: (busy: boolean) => void;
   onComplete?: () => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
-  const { session } = useStudioSession();
+  const userId = useStudioAccountId();
   const [scope, setScope] = useState("");
   const [restoring, setRestoring] = useState(true);
   const [storageNotice, setStorageNotice] = useState("");
@@ -88,7 +113,6 @@ export function UploadPhotos({
   useEffect(() => {
     latestRun.current = run;
   });
-  const userId = session.state === "ready" ? session.user.id : undefined;
   useEffect(() => {
     let alive = true;
     uploadScope(projectId, userId, guestToken)
@@ -170,6 +194,7 @@ export function UploadPhotos({
     setBusy(true);
     const controller = new AbortController();
     abort.current = controller;
+    let uploaded = false;
     const update = (key: string, state: Upload["state"], message: string) => {
       if (!controller.signal.aborted)
         setRows((value) =>
@@ -187,7 +212,7 @@ export function UploadPhotos({
             requestId: row.key,
             filename: row.file.name,
             byteSize: row.file.size,
-            mimeType: row.file.type,
+            mimeType: uploadMime(row.file) ?? row.file.type,
           };
           const base = `/api/studio/projects/${projectId}/photos`;
           const ticket = guestToken
@@ -247,7 +272,7 @@ export function UploadPhotos({
             );
           await removeUploads([row.key]).catch(() => {});
           update(row.key, "sent", "Upload complete");
-          onComplete?.();
+          uploaded = true;
         } catch (error) {
           update(row.key, "failed", errorMessage(error));
         }
@@ -255,6 +280,8 @@ export function UploadPhotos({
     } finally {
       lock.current = false;
       setBusy(false);
+      // One library refresh per batch; polling keeps processing progress live between files.
+      if (uploaded && !controller.signal.aborted) onComplete?.();
       if (controller.signal.aborted)
         setRows((value) =>
           value.map((r) =>
@@ -279,11 +306,7 @@ export function UploadPhotos({
     const valid: Upload[] = [];
     const rejected: string[] = [];
     for (const file of Array.from(files).slice(0, 100)) {
-      if (
-        !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-        file.size < 1 ||
-        file.size > 15 * 1024 * 1024
-      )
+      if (!uploadMime(file) || file.size < 1 || file.size > 15 * 1024 * 1024)
         rejected.push(file.name);
       else
         valid.push({
@@ -296,7 +319,11 @@ export function UploadPhotos({
     if (!valid.length) {
       if (rejected.length)
         setError(
-          "No supported photos selected. Choose JPEG, PNG or WebP, up to 15 MB each. Export HEIC photos as JPEG first.",
+          compact
+            ? Array.from(files).some((file) => file.size > 15 * 1024 * 1024)
+              ? "Photo too large. Choose one under 15 MB."
+              : "Choose a JPG, PNG, WebP or HEIC photo."
+            : "No supported photos selected. Choose JPEG, PNG, WebP or HEIC, up to 15 MB each.",
         );
       return;
     }
@@ -337,13 +364,149 @@ export function UploadPhotos({
     void run(next);
     if (rejected.length)
       setError(
-        `${rejected.length} photo(s) skipped. Choose JPEG, PNG or WebP, up to 15 MB each. Export HEIC photos as JPEG first.`,
+        compact
+          ? "Some photos couldn't be added. Use JPG, PNG, WebP or HEIC under 15 MB."
+          : `${rejected.length} photo(s) skipped. Choose JPEG, PNG, WebP or HEIC, up to 15 MB each.`,
       );
   }
   const completed = rows.filter((row) => row.state === "sent").length;
   const failed = rows.filter((row) => row.state === "failed").length;
   const pending = rows.length - completed;
   const unavailable = busy || disabled || restoring;
+  if (compact)
+    return (
+      <section
+        aria-label="Upload photos"
+        className="grid gap-4"
+        aria-busy={busy || restoring}
+      >
+        <div
+          className="grid justify-items-center gap-4 rounded-3xl border border-dashed border-border-button-default bg-background-secondary-default p-6 text-center transition-colors duration-150 data-[drag-over=true]:border-accent-500 data-[drag-over=true]:bg-accent-50 sm:p-8"
+          data-drag-over={dragOver}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes("Files")) {
+              event.preventDefault();
+              if (!unavailable) setDragOver(true);
+            }
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragOver(false);
+            if (!unavailable) void choose(event.dataTransfer.files);
+          }}
+        >
+          <RiUploadCloud2Line className="size-9 text-accent-600" aria-hidden />
+          <label className="relative inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-border-button-default bg-background-primary-default px-6 py-3 text-body-medium text-text-primary outline-none transition-colors hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
+            {restoring
+              ? "Checking photos"
+              : busy
+                ? "Uploading"
+                : "Choose photos"}
+            <input
+              className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-wait"
+              aria-label="Choose photos"
+              type="file"
+              accept={PHOTO_TYPES}
+              multiple
+              disabled={unavailable}
+              onChange={(event) => {
+                void choose(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <p className="text-caption-1-regular text-text-tertiary">
+            Drop photos here · JPG, PNG, WebP, HEIC
+          </p>
+        </div>
+        {rows.length > 0 && (busy || pending > 0) && (
+          <div className="grid gap-2" role="status">
+            <span className="text-caption-1-medium text-text-secondary">
+              {completed} / {rows.length} uploaded
+            </span>
+            <ProgressBar
+              value={completed}
+              maxValue={rows.length}
+              aria-label="Photos uploaded"
+              showValueLabel={false}
+            />
+          </div>
+        )}
+        {rows.some((row) => row.state !== "sent") && (
+          <div
+            className="grid grid-cols-4 gap-2 sm:grid-cols-6"
+            aria-label="Uploading photos"
+          >
+            {rows
+              .filter((row) => row.state !== "sent")
+              .map((row, index) => (
+                <UploadThumbnail
+                  key={row.key}
+                  file={row.file}
+                  state={row.state}
+                  index={index}
+                />
+              ))}
+          </div>
+        )}
+        {!online && (
+          <p
+            role="status"
+            className="text-caption-1-medium text-text-secondary"
+          >
+            Offline. Uploads will resume.
+          </p>
+        )}
+        {storageNotice && (
+          <p
+            role="status"
+            className="text-caption-1-medium text-text-secondary"
+          >
+            Keep this tab open to finish uploading.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-body-regular text-text-error-primary">
+            {error}
+          </p>
+        )}
+        {failed > 0 && (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            <span className="text-body-regular text-text-error-primary">
+              A photo didn&apos;t upload.
+            </span>
+            <Button
+              color="secondary"
+              isDisabled={busy || disabled || !online || restoring}
+              onPress={() => run(rows.filter((row) => row.state !== "sent"))}
+            >
+              Retry
+            </Button>
+            <Button
+              color="tertiary"
+              isDisabled={busy}
+              onPress={async () => {
+                try {
+                  await removeUploads(
+                    rows
+                      .filter((row) => row.state !== "sent")
+                      .map((row) => row.key),
+                  );
+                  setRows((value) =>
+                    value.filter((row) => row.state === "sent"),
+                  );
+                } catch {
+                  setError("Couldn't clear this upload. Try again.");
+                }
+              }}
+            >
+              Remove unfinished
+            </Button>
+          </div>
+        )}
+      </section>
+    );
   return (
     <section className="studio-upload-panel" aria-label="Upload photos">
       <div
@@ -398,7 +561,7 @@ export function UploadPhotos({
             aria-label="Choose photos"
             aria-describedby="studio-upload-formats"
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={PHOTO_TYPES}
             multiple
             disabled={unavailable}
             onChange={(event) => {
@@ -408,10 +571,7 @@ export function UploadPhotos({
           />
         </label>
         <p id="studio-upload-formats" className="studio-upload-formats">
-          JPEG, PNG or WebP · up to 15 MB each · 100 per batch
-        </p>
-        <p className="studio-upload-heic">
-          Using HEIC? Export your photos as JPEG first.
+          JPEG, PNG, WebP or HEIC · up to 15 MB each · 100 per batch
         </p>
       </div>
       {!online && (
@@ -532,5 +692,46 @@ export function UploadPhotos({
           : " Your originals are uploaded privately; friends can only contribute through an invitation."}
       </p>
     </section>
+  );
+}
+
+function UploadThumbnail({
+  file,
+  state,
+  index,
+}: {
+  file: File;
+  state: Upload["state"];
+  index: number;
+}) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const value = URL.createObjectURL(file);
+    queueMicrotask(() => setUrl(value));
+    return () => URL.revokeObjectURL(value);
+  }, [file]);
+  return (
+    <div
+      className="relative aspect-square overflow-hidden rounded-xl bg-background-tertiary-default"
+      aria-label={`Photo ${index + 1}: ${state}`}
+    >
+      {url && (
+        <img
+          src={url}
+          alt="Selected photo"
+          className="size-full object-cover"
+        />
+      )}
+      <span className="absolute end-1 bottom-1 rounded-full bg-background-primary-default p-1 text-accent-600">
+        {state === "failed" ? (
+          <RiAlertLine aria-hidden className="size-4 text-text-error-primary" />
+        ) : (
+          <RiLoader4Line
+            aria-hidden
+            className="size-4 motion-safe:animate-spin"
+          />
+        )}
+      </span>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { SessionProvider } from "@/features/session/SessionProvider";
 import {
   BusinessLoading,
   BusinessProvider,
@@ -25,7 +26,9 @@ export default function BusinessLayout({
         </main>
       }
     >
-      <BusinessProvider>{children}</BusinessProvider>
+      <SessionProvider>
+        <BusinessProvider>{children}</BusinessProvider>
+      </SessionProvider>
     </Suspense>
   );
 }

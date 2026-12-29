@@ -1,7 +1,8 @@
+import { fontFamily, type FontId } from "./layout-model";
 // Shared page geometry. Keep the copies in Studio, storefront, Admin and API identical.
 export type PageAppearance = {
   margin?: number | undefined;
-  font?: "sans" | "serif" | "classic" | undefined;
+  font?: FontId | undefined;
   fontSize?: number | undefined;
   align?: "left" | "center" | "right" | undefined;
 };
@@ -29,16 +30,11 @@ export function pageStyle(
   widthIn: number,
 ) {
   const frame = photoFrame(appearance, cover, caption);
-  const family = {
-    sans: '"DM Sans", Arial, sans-serif',
-    serif: "Georgia, serif",
-    classic: '"Times New Roman", serif',
-  };
   return {
     "--page-margin": `${frame.margin * 100}%`,
     "--photo-bottom": `${frame.bottom * 100}%`,
     "--photo-gap": `${frame.gap * 100}%`,
-    "--page-font": family[appearance?.font ?? "sans"],
+    "--page-font": fontFamily(appearance?.font),
     "--page-align": appearance?.align ?? "center",
     ...(appearance?.fontSize
       ? {

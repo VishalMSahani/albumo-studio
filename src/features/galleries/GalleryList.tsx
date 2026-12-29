@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -303,30 +304,25 @@ function GalleryListContent() {
               : "No galleries yet. Create your first draft above."}
           </p>
         ) : (
-          <ul className="gallery-list">
+          <ul data-gallery-list className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {data.galleries.map((gallery) => (
-              <li key={gallery.id}>
+              <li key={gallery.id} className="min-w-0">
                 <Link
+                  className="group block h-full overflow-hidden rounded-2xl border border-border-button-default bg-background-primary-default outline-none transition-[border-color,box-shadow] hover:border-accent-600 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-border-focus-ring motion-reduce:transition-none"
                   href={businessHref(
                     `/business/galleries/${encodeURIComponent(gallery.id)}`,
                     business.businessId,
                   )}
                 >
-                  <div>
-                    <h3>{gallery.title}</h3>
-                    <p>{gallery.clientName}</p>
+                  <div className="relative aspect-square bg-background-secondary-default">
+                    {gallery.coverThumbnailUrl ? <Image src={gallery.coverThumbnailUrl} alt="" fill unoptimized referrerPolicy="no-referrer" className="object-cover" sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw" /> : <span className="grid h-full place-items-center text-caption-1-medium text-text-tertiary">{gallery.photoCount ? "Preparing previews" : "Add photos"}</span>}
+                    <span className="absolute bottom-2 left-2 rounded-full bg-background-primary-default/90 px-2.5 py-1 text-caption-1-semibold capitalize text-text-primary backdrop-blur-sm">{gallery.status.toLowerCase()}</span>
                   </div>
-                  <div className="gallery-list-meta">
-                    <span className="gallery-status">
-                      {gallery.status.toLowerCase()}
-                    </span>
-                    <span>
-                      {gallery.readyPhotoCount} of {gallery.photoCount} photos
-                      ready
-                    </span>
-                    <time dateTime={gallery.updatedAt}>
-                      Updated {galleryDate(gallery.updatedAt)}
-                    </time>
+                  <div className="space-y-1.5 p-3 sm:p-4">
+                    <h3 className="truncate text-body-2-semibold text-text-primary">{gallery.title}</h3>
+                    <p className="truncate text-caption-1-regular text-text-secondary">{gallery.clientName}</p>
+                    <p className="text-caption-1-regular text-text-tertiary">{gallery.readyPhotoCount} of {gallery.photoCount} ready</p>
+                    <time className="block text-caption-1-regular text-text-tertiary" dateTime={gallery.updatedAt}>Updated {galleryDate(gallery.updatedAt)}</time>
                   </div>
                 </Link>
               </li>

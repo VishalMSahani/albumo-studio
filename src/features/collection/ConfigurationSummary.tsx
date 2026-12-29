@@ -1,7 +1,13 @@
 import type { Configuration } from "./types";
-export function ConfigurationSummary({ value }: { value: Configuration }) {
+export function ConfigurationSummary({
+  value,
+  expanded = false,
+}: {
+  value: Configuration;
+  expanded?: boolean;
+}) {
   return (
-    <details className="configuration-summary">
+    <details className="configuration-summary" open={expanded || undefined}>
       <summary>
         Album details <span>{value.productName}</span>
       </summary>

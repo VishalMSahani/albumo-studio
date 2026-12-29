@@ -54,7 +54,7 @@ await withGallerySandbox(
     assert.equal(state.galleryCalls.length, 0);
     assert.equal(
       await evaluate(
-        "!!document.querySelector('.business-nav a[href*=" +
+        "!!document.querySelector('nav[aria-label=\"Business navigation\"] a[href*=" +
           JSON.stringify("/galleries") +
           "]')",
       ),
@@ -83,7 +83,7 @@ await withGallerySandbox(
     );
     await click("Search");
     await wait(text("List fixture 21"));
-    await wait("document.querySelectorAll('.gallery-list li').length===1");
+    await wait("document.querySelectorAll('[data-gallery-list] li').length===1");
     await evaluate(
       "(()=>{const el=[...document.querySelectorAll('label')].find(e=>e.textContent.startsWith('Status')).querySelector('select');el.value='DRAFT';el.dispatchEvent(new Event('change',{bubbles:true}));})()",
     );
@@ -125,7 +125,7 @@ await withGallerySandbox(
     );
     assert.equal(
       await evaluate(
-        "document.querySelectorAll('.business-nav a[aria-current=page]').length",
+        "document.querySelectorAll('nav[aria-label=\"Business navigation\"] a[aria-current=page]').length",
       ),
       1,
     );
@@ -361,13 +361,13 @@ await withGallerySandbox(
     await evaluate(
       "Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.fixtureCopied=value;}}})",
     );
-    await click("Copy exact client link");
-    await wait(text("Exact private link copied"));
-    assert.equal(await evaluate("window.fixtureCopied"), expectedLink);
+    await click("Copy client message");
+    await wait(text("Client message copied"));
+    assert.equal(await evaluate("window.fixtureCopied"), `Your Albumo gallery: ${expectedLink}`);
     await evaluate(
       "Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('fixture blocked copy')}}})",
     );
-    await click("Copy exact client link");
+    await click("Copy client message");
     await wait(text("Automatic copy is unavailable"));
     assert.equal(await evaluate("document.activeElement.value"), expectedLink);
     assert.equal(

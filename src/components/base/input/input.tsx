@@ -1,18 +1,17 @@
 "use client";
 
 // Adapted from Untitled UI (MIT). See THIRD_PARTY_NOTICES.md.
-import { useState, type ReactNode, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import {
   Button as AriaButton,
   FieldError,
   Group,
   Input as AriaInput,
-  Label,
   Text,
   TextField,
   type TextFieldProps,
 } from "react-aria-components";
-import { cx } from "@/lib/cx";
+import { cx } from "@/utils/cx";
 import { fieldClass } from "./styles";
 
 export interface InputProps extends Omit<
@@ -31,7 +30,7 @@ export interface InputProps extends Omit<
   ref?: Ref<HTMLInputElement>;
 }
 
-/** Labels, descriptions and validation messages are connected by React Aria. */
+/** Keep the field named even while an editor panel hides or restores its label. */
 export function Input({
   label,
   hint,
@@ -47,14 +46,23 @@ export function Input({
   ...props
 }: InputProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const generatedId = useId();
+  const fieldId = props.id ?? generatedId;
+  const labelId = `${fieldId}-label`;
   return (
     <TextField
       {...props}
+      id={fieldId}
+      aria-labelledby={
+        props["aria-labelledby"] ?? (props["aria-label"] ? undefined : labelId)
+      }
       type={type === "password" && passwordVisible ? "text" : type}
       validationBehavior="native"
       className={cx("group grid w-full gap-2", className)}
     >
-      <Label className="text-sm font-medium text-ink">{label}</Label>
+      <label id={labelId} htmlFor={fieldId} className="text-sm font-medium text-ink">
+        {label}
+      </label>
       <Group className="relative flex w-full items-center">
         {prefix && (
           <span

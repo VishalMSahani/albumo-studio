@@ -17,14 +17,25 @@ import {
   RiLoader4Line,
 } from "@remixicon/react";
 import { storefrontUrl } from "@/lib/config";
-import { SessionGate } from "@/features/session/SessionProvider";
+import {
+  SessionGate,
+  useStudioSession,
+} from "@/features/session/SessionProvider";
 import { AlbumActions } from "./AlbumActions";
 import { albumAction, albumStatus } from "./album-state";
 import { occasions, projects, type ProjectList } from "./api";
 
-function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
+function AlbumList({
+  archived,
+  trash,
+  initial,
+}: {
+  archived: boolean;
+  trash: boolean;
+  initial?: ProjectList;
+}) {
   const [notice, setNotice] = useState("");
-  const [data, setData] = useState<ProjectList | null>(null);
+  const [data, setData] = useState<ProjectList | null>(initial ?? null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -33,6 +44,7 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
   useEffect(() => {
     const abort = new AbortController();
     controller.current = abort;
+    if (initial && !retry) return () => abort.abort();
     projects
       .list(archived, undefined, abort.signal, trash)
       .then((result) => {
@@ -45,7 +57,7 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
         if (!abort.signal.aborted) setError(errorMessage(error));
       });
     return () => abort.abort();
-  }, [archived, trash, retry]);
+  }, [archived, trash, retry, initial]);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible")
@@ -237,7 +249,18 @@ function AlbumList({ archived, trash }: { archived: boolean; trash: boolean }) {
     </>
   );
 }
-export function ProjectsDashboard() {
+export function ProjectsDashboard({
+  initial,
+}: {
+  initial?: { user: { id: string }; data: ProjectList };
+}) {
+  const { session } = useStudioSession();
+  const initialAlbums =
+    initial &&
+    (session.state === "loading" ||
+      (session.state === "ready" && session.user.id === initial.user.id))
+      ? initial.data
+      : undefined;
   const [shelf, setShelf] = useState<"active" | "archived" | "trash">("active");
   const archived = shelf === "archived";
   return (
@@ -263,7 +286,7 @@ export function ProjectsDashboard() {
           New album
         </ButtonLink>
       </header>
-      <SessionGate>
+      <SessionGate initialUser={initial?.user}>
         <SegmentedControl
           className="project-tabs"
           aria-label="Album shelf"
@@ -288,7 +311,12 @@ export function ProjectsDashboard() {
             files needed for fulfilment are retained.
           </p>
         )}
-        <AlbumList key={shelf} archived={archived} trash={shelf === "trash"} />
+        <AlbumList
+          key={shelf}
+          archived={archived}
+          trash={shelf === "trash"}
+          initial={shelf === "active" ? initialAlbums : undefined}
+        />
       </SessionGate>
     </section>
   );

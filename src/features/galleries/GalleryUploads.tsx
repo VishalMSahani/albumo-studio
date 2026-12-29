@@ -27,7 +27,31 @@ type Row = {
   state: "waiting" | "sending" | "processing" | "ready" | "error";
   error: string;
   uncertain: boolean;
+  progress: number;
 };
+function putPhoto(url: string, headers: Record<string, string> | undefined, file: File, signal: AbortSignal, onProgress: (value: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    const finish = (error?: Error) => {
+      signal.removeEventListener("abort", abort);
+      if (error) reject(error);
+      else resolve();
+    };
+    xhr.open("PUT", url);
+    xhr.withCredentials = false;
+    xhr.timeout = 120_000;
+    Object.entries(headers || {}).forEach(([key, value]) => xhr.setRequestHeader(key, value));
+    xhr.upload.onprogress = (event) => { if (event.lengthComputable && !signal.aborted) onProgress(Math.min(99, Math.round(event.loaded / event.total * 100))); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) || xhr.status === 412 ? finish() : finish(new Error("The private photo upload could not be confirmed. Retry the same upload."));
+    xhr.onerror = () => finish(new Error("The photo upload was interrupted. Retry the same upload."));
+    xhr.ontimeout = () => finish(new Error("The photo upload timed out. Retry the same upload."));
+    xhr.onabort = () => finish(new Error("The photo upload was cancelled."));
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    else xhr.send(file);
+  });
+}
 export function GalleryUploads({
   api,
   galleryId,
@@ -135,6 +159,7 @@ export function GalleryUploads({
         state: "waiting",
         error: "",
         uncertain: false,
+        progress: 0,
       });
     }
     queue.current = [...queue.current, ...added];
@@ -169,7 +194,7 @@ export function GalleryUploads({
             patch(row.id, { photoId: ticket.photo.id });
             row = queue.current.find((item) => item.id === initial.id)!;
             if (ticket.photo.status === "READY") {
-              patch(row.id, { state: "ready", file: null, uncertain: false });
+              patch(row.id, { state: "ready", file: null, uncertain: false, progress: 100 });
               onChange();
               continue;
             }
@@ -189,19 +214,9 @@ export function GalleryUploads({
                   200,
                 );
               patch(row.id, { stage: "put" });
-              const result = await fetch(uploadUrl, {
-                method: "PUT",
-                headers: ticket.headers,
-                body: row.file,
-                credentials: "omit",
-                referrerPolicy: "no-referrer",
-                signal: AbortSignal.any([signal!, AbortSignal.timeout(120_000)]),
-              });
+              await putPhoto(uploadUrl, ticket.headers, row.file, signal!, (progress) => patch(row!.id, { progress }));
               if (signal!.aborted) return;
-              if (!result.ok && result.status !== 412)
-                throw new Error(
-                  "The private photo upload could not be confirmed. Retry the same upload; it will not create another photo.",
-                );
+              patch(row.id, { progress: 100 });
             }
             patch(row.id, { stage: "complete" });
             row = queue.current.find((item) => item.id === initial.id)!;
@@ -222,6 +237,7 @@ export function GalleryUploads({
             );
           patch(row.id, {
             state: photo.status === "READY" ? "ready" : "processing",
+            progress: 100,
             file: null,
             uncertain: false,
           });
@@ -342,6 +358,7 @@ export function GalleryUploads({
                 <div className="min-w-0 flex-1">
                   <strong className="block truncate text-body-2-medium text-text-primary" title={row.body.filename}>{row.body.filename}</strong>
                   <p role="status" className="text-caption-1-regular text-text-secondary">{label}</p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-background-tertiary-default" role="progressbar" aria-label={`${row.body.filename} upload progress`} aria-valuenow={row.progress} aria-valuemin={0} aria-valuemax={100}><span className="block h-full rounded-full bg-accent-600 transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${row.progress}%` }} /></div>
                   {row.error && <p className="text-caption-1-regular text-text-error-primary">{row.error}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">

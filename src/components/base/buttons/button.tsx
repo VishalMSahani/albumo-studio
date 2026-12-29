@@ -6,7 +6,7 @@ import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
 } from "react-aria-components";
-import { cx } from "@/lib/cx";
+import { cx } from "@/utils/cx";
 import { ui } from "@/lib/ui";
 
 const colors = {

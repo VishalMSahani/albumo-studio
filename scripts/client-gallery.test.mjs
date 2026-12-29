@@ -120,6 +120,22 @@ test("client gallery transport never sends cookies, CSRF or a token in the URL/b
   assert.equal(calls[1].options.method, "PATCH");
   assert.deepEqual(JSON.parse(calls[1].options.body), body);
 });
+test("protected gallery password stays in a private header and out of URLs and bodies", async () => {
+  const calls = [];
+  const api = createClientGalleryApi("https://api.example.invalid", async (url, options) => {
+    calls.push({ url, options });
+    return ok(url.endsWith("/selection") ? { ...snapshot().selection, version: 2 } : snapshot());
+  });
+  const password = "family-album-2026";
+  await api.get(shareId, token, undefined, password);
+  await api.save(shareId, token, { photoIds: [], baseVersion: 1, galleryVersion: 8, requestId: "protected-save" }, undefined, password);
+  for (const { url, options } of calls) {
+    assert.equal(options.headers["X-Gallery-Password"], password);
+    assert.equal(url.includes(password), false);
+    assert.equal(options.body?.includes(password) || false, false);
+    assert.equal(options.credentials, "omit");
+  }
+});
 test("invalid or missing gallery credentials never issue a request", async () => {
   let calls = 0;
   const api = createClientGalleryApi(
@@ -362,23 +378,18 @@ test("client pages retain DM Sans, explicit final confirmation and session-free 
     file("src/features/client-gallery/client-gallery.module.css"),
     /var\(--font-sans\)/,
   );
-  assert.match(file("src/app/g/[shareId]/page.tsx"), /referrer: "no-referrer"/);
+  assert.match(file("src/app/(guest)/g/[shareId]/page.tsx"), /referrer: "no-referrer"/);
   assert.match(
-    file("src/app/g/[shareId]/page.tsx"),
+    file("src/app/(guest)/g/[shareId]/page.tsx"),
     /dynamic = "force-dynamic"/,
   );
   assert.match(file("next.config.ts"), /source: "\/g\/:path\*"/);
   const styles = file("src/features/client-gallery/client-gallery.module.css");
   assert.match(styles, /\.bottom p > span/);
   assert.doesNotMatch(styles, /\.bottom span\s*\{/);
-  assert.match(
-    file("src/features/session/SessionProvider.tsx"),
-    /pathname\.startsWith\("\/g\/"\)/,
-  );
-  assert.match(
-    file("src/components/StudioShell.tsx"),
-    /pathname\.startsWith\("\/g\/"\)/,
-  );
+  assert.doesNotMatch(file("src/app/layout.tsx"), /SessionProvider|StudioShell/);
+  assert.match(file("src/app/(customer)/layout.tsx"), /SessionProvider/);
+  assert.doesNotMatch(file("src/app/(guest)/g/[shareId]/page.tsx"), /SessionProvider|StudioShell/);
   assert.doesNotMatch(
     file("src/features/client-gallery/ClientGalleryPage.tsx"),
     /localStorage|sessionStorage|indexedDB/,

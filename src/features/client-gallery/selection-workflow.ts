@@ -45,6 +45,7 @@ export function createSelectionWorkflow(
       snapshot: ClientGallery,
       ids: string[],
       signal?: AbortSignal,
+      password?: string,
     ) {
       const photoIds = orderedPhotoIds(ids);
       const fingerprint = JSON.stringify([kind, shareId, token, photoIds]);
@@ -108,6 +109,7 @@ export function createSelectionWorkflow(
             current.token,
             current.save,
             signal,
+            password,
           );
           signal?.throwIfAborted();
           if (
@@ -134,6 +136,7 @@ export function createSelectionWorkflow(
             current.token,
             current.submit,
             signal,
+            password,
           );
           signal?.throwIfAborted();
           if (

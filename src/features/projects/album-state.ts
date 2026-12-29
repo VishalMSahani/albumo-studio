@@ -36,7 +36,7 @@ export function designAction(project: StudioProject) {
     };
   return {
     label: project.designState === "READY" ? "Review album" : "Continue design",
-    href: `${base}/edit${project.designState === "READY" ? "?preview=1" : ""}`,
+    href: `${base}/${project.designState === "READY" ? "preview" : "edit"}`,
     external: false,
   };
 }

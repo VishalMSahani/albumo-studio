@@ -50,10 +50,12 @@ const ids = [
 let origin,
   apiOrigin,
   revoked = false,
+  passwordRequired = false,
   loseSave = true,
   loseSubmit = true,
   previewEpoch = 0,
   failPreview = false;
+const galleryPassword = "family-album-2026";
 let selection = {
   shareId,
   version: 1,
@@ -86,7 +88,7 @@ const snapshot = () => ({
 });
 const fixture = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Access-Control-Allow-Headers", "content-type,authorization");
+  res.setHeader("Access-Control-Allow-Headers", "content-type,authorization,x-gallery-password");
   res.setHeader("Access-Control-Allow-Methods", "GET,PATCH,POST,OPTIONS");
   if (req.method === "OPTIONS") return res.writeHead(204).end();
   requests.push({ method: req.method, path: req.url });
@@ -120,6 +122,10 @@ const fixture = createServer(async (req, res) => {
     assert(req.url.startsWith("/api/v1/client/galleries/" + shareId));
     if (revoked)
       return send("This link is unavailable.", 403, "GALLERY_LINK_UNAVAILABLE");
+    if (passwordRequired && !req.headers["x-gallery-password"])
+      return send("Enter the gallery password.", 401, "GALLERY_PASSWORD_REQUIRED");
+    if (passwordRequired && req.headers["x-gallery-password"] !== galleryPassword)
+      return send("That password did not match.", 403, "GALLERY_PASSWORD_INVALID");
     if (req.method === "GET") return send(snapshot());
     let raw = "";
     for await (const chunk of req) raw += chunk;
@@ -545,6 +551,18 @@ try {
     await evaluate(`${text}.includes('Fixture client gallery')`),
     false,
   );
+  passwordRequired = true;
+  await navigate("#" + token);
+  await command("Page.reload", { ignoreCache: true });
+  await wait("!!document.querySelector('#gallery-password')");
+  const enterPassword = async (value) => evaluate(`(()=>{const field=document.querySelector('#gallery-password');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,${JSON.stringify(value)});field.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  await enterPassword("incorrect-password");
+  await click("Open gallery");
+  await wait(`${text}.includes('That password didn’t match')`);
+  await enterPassword(galleryPassword);
+  await click("Open gallery");
+  await wait("document.querySelectorAll('input[type=checkbox]').length === 2");
+  assert.equal(await evaluate("document.querySelector('#gallery-password')"), null);
   assert(
     requests
       .filter((request) => request.path.startsWith("/api/"))

@@ -8,4 +8,18 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 FLOW_REVIEW.md
-scripts
+scripts/
+# Keep focused customer onboarding regression checks.
+!scripts/
+scripts/*
+!scripts/onboarding-browser.mjs
+
+# Keep object editing command regressions.
+!scripts/object-commands.test.mjs
+
+!scripts/gesture-browser-checks.mjs
+
+!scripts/text-presets.test.mjs
+!scripts/text-styles-browser-checks.mjs
+
+!scripts/approval-browser-checks.mjs

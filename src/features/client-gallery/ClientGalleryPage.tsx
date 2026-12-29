@@ -81,18 +81,20 @@ function GalleryMessage({
 function PhotoCard({
   photo,
   selected,
+  muted,
   disabled,
   onToggle,
 }: {
   photo: GalleryPhoto;
   selected: boolean;
+  muted: boolean;
   disabled: boolean;
   onToggle: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   return (
-    <article className={styles.photo} data-selected={selected || undefined}>
-      <div className={styles.image}>
+    <article className={`min-w-0 overflow-hidden rounded-xl border bg-background-primary-default transition-[opacity,border-color,box-shadow] duration-200 motion-reduce:transition-none ${selected ? "border-accent-600 ring-2 ring-accent-600" : "border-border-button-default"} ${muted ? "opacity-55" : "opacity-100"}`} data-selected={selected || undefined}>
+      <div className="relative aspect-square overflow-hidden bg-background-secondary-default">
         {failed ? (
           <p>Preview unavailable. Refresh the gallery to try again.</p>
         ) : (
@@ -106,14 +108,17 @@ function PhotoCard({
             decoding="async"
             referrerPolicy="no-referrer"
             draggable={false}
+            className="h-full w-full object-cover"
             onError={() => setFailed(true)}
           />
         )}
+        {selected && <span className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-accent-600 text-foreground-full shadow-sm" aria-hidden="true">✓</span>}
       </div>
-      <label className={styles.photoLabel}>
-        <span title={photo.filename}>{photo.filename}</span>
+      <label className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2 text-caption-1-medium text-text-primary focus-within:ring-2 focus-within:ring-border-focus-ring sm:px-3">
+        <span className="truncate" title={photo.filename}>{photo.filename}</span>
         <input
           type="checkbox"
+          className="size-4 shrink-0 accent-accent-600"
           aria-label={`Select ${photo.filename}`}
           checked={selected}
           disabled={disabled}
@@ -122,7 +127,7 @@ function PhotoCard({
       </label>
       {photo.previewUrl && (
         <a
-          className="inline-flex px-3 pb-3 text-body-2-medium text-accent-600 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+          className="inline-flex px-2.5 pb-2 text-caption-1-medium text-accent-600 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring sm:px-3"
           href={photo.previewUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -136,6 +141,10 @@ function PhotoCard({
   );
 }
 function GalleryView({ shareId, token }: { shareId: string; token: string }) {
+  const [password, setPassword] = useState("");
+  const [passwordEntry, setPasswordEntry] = useState("");
+  const [passwordAttempt, setPasswordAttempt] = useState(0);
+  const [passwordRequired, setPasswordRequired] = useState(false);
   const [data, setData] = useState<ClientGallery | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [filter, setFilter] = useState(false);
@@ -179,9 +188,11 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
     if (!signal || signal.aborted || lock.current) return;
     const request = ++generation.current;
     try {
-      const snapshot = await clientGalleryApi.get(shareId, token, signal);
+      const snapshot = await clientGalleryApi.get(shareId, token, signal, password);
       if (signal.aborted || request !== generation.current) return;
       setError("");
+      setPasswordRequired(false);
+      setPasswordEntry("");
       setUnavailable(false);
       const previous = current.current;
       if (snapshot.selection.status === "SUBMITTED" || !previous) {
@@ -203,6 +214,11 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
       }
     } catch (failure) {
       if (signal.aborted || request !== generation.current) return;
+      if (failure instanceof ApiError && ["GALLERY_PASSWORD_REQUIRED", "GALLERY_PASSWORD_INVALID"].includes(failure.code || "")) {
+        setPasswordRequired(true);
+        setError(failure.code === "GALLERY_PASSWORD_INVALID" ? "That password didn’t match. Please try again." : "Enter the gallery password your photographer shared with you.");
+        return;
+      }
       if (
         failure instanceof ApiError &&
         [401, 403, 404, 410].includes(failure.status)
@@ -210,7 +226,7 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
         loseAccess();
       setError(errorMessage(failure));
     }
-  }, [shareId, token, apply, workflow, loseAccess]);
+  }, [shareId, token, password, passwordAttempt, apply, workflow, loseAccess]);
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
@@ -268,6 +284,7 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
         snapshot,
         choices.current,
         signal,
+        password,
       );
       if (signal.aborted) return;
       apply({ ...snapshot, selection });
@@ -326,6 +343,20 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
         : "The latest saved selection is loaded.",
     );
   }
+  if (!data && passwordRequired)
+    return (
+      <main id="main" className="mx-auto flex min-h-screen max-w-lg items-center px-5 py-12">
+        <form className="w-full rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-sm sm:p-9" onSubmit={(event) => { event.preventDefault(); if (passwordEntry.length >= 8) { setPassword(passwordEntry); setPasswordAttempt((value) => value + 1); } }}>
+          <p className="text-caption-1-medium uppercase tracking-widest text-text-secondary">Private photo gallery</p>
+          <h1 className="mt-3 text-display-xs text-text-primary">Enter your gallery password</h1>
+          <p className="mt-3 text-body-2-regular text-text-secondary">Your photographer shared a password along with this link.</p>
+          <label className="mt-6 block text-body-2-medium text-text-primary" htmlFor="gallery-password">Gallery password</label>
+          <input id="gallery-password" type="password" autoComplete="off" minLength={8} maxLength={128} required value={passwordEntry} onChange={(event) => setPasswordEntry(event.target.value)} className="mt-2 w-full rounded-xl border border-border-button-default bg-background-primary-default px-4 py-3 text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring" />
+          {error && <p className="mt-3 text-body-2-regular text-text-error-primary" role="alert">{error}</p>}
+          <Button className="mt-6 w-full" color="dark" type="submit">Open gallery</Button>
+        </form>
+      </main>
+    );
   if (!data)
     return (
       <GalleryMessage
@@ -351,14 +382,14 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
     : data.photos;
   return (
     <main id="main" className={styles.page}>
-      <header className={styles.header}>
-        <p className={styles.studio}>{data.gallery.studioName}</p>
-        <span>Private client gallery</span>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border-button-default py-3 text-caption-1-medium text-text-secondary">
+        <p className="truncate text-body-2-semibold text-text-primary">{data.gallery.studioName}</p>
+        <span>Private gallery</span>
       </header>
-      <section className={styles.intro} aria-labelledby="gallery-title">
-        <p className={styles.eyebrow}>Photo selection</p>
-        <h1 id="gallery-title">{data.gallery.title}</h1>
-        <p>
+      <section className="py-5 sm:py-7" aria-labelledby="gallery-title">
+        <p className="text-caption-1-semibold uppercase tracking-wider text-text-tertiary">Photo selection</p>
+        <h1 id="gallery-title" className="mt-2 text-title-1-medium text-text-primary">{data.gallery.title}</h1>
+        <p className="mt-2 max-w-2xl text-body-2-regular text-text-secondary">
           {submitted
             ? "Your photographer has your final selection. You can review it here."
             : "Choose the photographs you’d love in your album. Save your progress, then submit your final selection."}
@@ -454,12 +485,13 @@ function GalleryView({ shareId, token }: { shareId: string; token: string }) {
             : "No photos are available in this gallery."}
         </p>
       )}
-      <div className={styles.grid}>
+      <div className="grid grid-cols-2 gap-2.5 py-4 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
         {visible.map((photo) => (
           <PhotoCard
             key={`${photo.id}:${photo.previewUrl}`}
             photo={photo}
             selected={selected.includes(photo.id)}
+            muted={submitted && !selected.includes(photo.id)}
             disabled={disabled}
             onToggle={() => {
               if (lock.current || disabled) return;

@@ -181,6 +181,7 @@ export function createApiClient(
     }
   }
   return {
+    prepareSession: ensureCsrf,
     request,
     get: async <T>(path: string, options?: RequestOptions) =>
       (await request<T>(path, options)).data,

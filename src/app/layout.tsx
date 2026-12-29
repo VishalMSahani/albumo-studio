@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { StudioShell } from "@/components/StudioShell";
 import { DirectionProvider } from "@/components/foundations/direction/direction";
-import { SessionProvider } from "@/features/session/SessionProvider";
 import "./globals.css";
 import "./collection.css";
 import "./minimal.css";
@@ -13,6 +11,7 @@ export const metadata: Metadata = {
     template: "%s | Albumo Studio",
   },
   description: "A creative home for your photo books and favourite memories.",
+  referrer: "no-referrer",
   robots: { index: false, follow: false },
 };
 
@@ -22,11 +21,7 @@ export default function RootLayout({
   return (
     <html lang="en-US" dir="ltr">
       <body>
-        <DirectionProvider locale="en-US">
-          <SessionProvider>
-            <StudioShell>{children}</StudioShell>
-          </SessionProvider>
-        </DirectionProvider>
+        <DirectionProvider locale="en-US">{children}</DirectionProvider>
       </body>
     </html>
   );

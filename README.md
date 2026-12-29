@@ -31,7 +31,7 @@ is disabled to avoid the cache-compaction stalls observed on the storefront.
 - `/workspace`: clearly labelled illustrative spreads with working selection and zoom/reset. It creates no customer album and saves nothing.
 - Existing API cookie-session transport with CSRF and bounded refresh retries, adapted from the storefront. No tokens in local storage.
 - Client account bootstrap via `GET /api/auth/me`; signed-out, connected and unavailable states. Focus rechecks the account after returning from the storefront.
-- Sign-in/account links go to the existing storefront. After signing in there, return to Studio; a dedicated sign-in return handoff is not implemented yet. No duplicate identity provider or broad-domain auth cookie was added.
+- Customer entry uses the existing API session and CSRF cookies. Signed-out users sign in on the storefront and return through its restricted `/studio/return` bridge to their original Studio selection or saved album. No tokens are transferred in URLs or browser storage.
 - Public-origin validation, no-index metadata/headers and a local fixture browser runner.
 - Account-backed album dashboard with active/archived shelves and pagination.
 - `/new`: save a name and occasion; creation retries reuse the same request key after a lost response.
@@ -40,11 +40,46 @@ is disabled to avoid the cache-compaction stalls observed on the storefront.
 
 The additive Studio project migration and API are in the sibling backend; see [backend/STUDIO.md](../backend/STUDIO.md) for rollout and the exact API. **The migration is applied to the existing Neon database**, as authorized on 23 October. Start/restart the updated backend to serve the new routes. An unavailable database shows a recoverable error, never a pretend saved state.
 
-The current flow is storefront **Design Now** -> `/start` -> `/projects/:id/photos` -> `/projects/:id/edit`. Friends use `/collect/:inviteId#secret`, an upload-only page with no account session/library access. Twenty pages need 24 ready photos, with 26 recommended. Owner updates arrive every four seconds; the minimum starts a cancellable design countdown.
+The customer flow is **Design Now** (opens a new browser tab) -> session/CSRF and
+product verification loader -> album-name dialog -> photo-upload dialog -> design
+choice -> existing manual editor. AI is disabled with a Coming Soon badge. Album
+details are secondary; uploads show previews and readiness badges without filenames
+or sizes. Next stays unavailable while local uploads are unresolved or the server's
+ready-photo minimum is unmet. Ready photos never trigger automatic navigation.
 
-Start `npm.cmd run studio:worker` from the backend in a separate terminal. It is required to turn uploaded originals into READY photos and previews. JPEG/PNG/WebP are supported; HEIC currently needs export to JPEG. The worker and API share the existing private R2 storage and database.
+Private photo previews keep their decoded image when status responses only renew
+the signed access URL. Lazy images refresh before expiry; failures retry the latest
+authorized URL, and actual object/version changes still replace the image. No
+public image cache or longer signed URL lifetime is introduced. Photo status checks
+run every 3 seconds while uploads/processes are active, every 15 seconds when idle,
+and every 30 seconds after an error. Hidden/offline tabs and non-photo setup steps
+pause polling; returning or reconnecting refreshes immediately. Upload batches
+refresh the library once at completion. The focused browser runner records signed
+URL rotation, idle/hidden polling and image download counts in
+`.artifacts/preview-network.json`.
 
-Photos, Design, Preview and Cart are shown as a compact progress indicator. The editor centres the book above a horizontal page strip and editing tools; photo position and album specifications expand on demand. Preview hides editing controls.
+The same dialog stays mounted between steps, animates content height from layout
+measurements, and respects reduced motion. `/start?album=:id` safely resumes an
+acknowledged album after refresh or sign-in; `/projects/:id/photos` opens the upload
+flow for saved albums. The upload dialog includes an optional **Collect from friends**
+QR panel with copy-link, PNG download and link closure. Opening it preserves active
+uploads; hiding and reopening it preserves the invitation. Friends' ready photos
+appear through the same collection refresh, with contributor badges beneath the
+photo rather than over it. Owner setup and guest collection dialogs use the real
+Albumo logo and shared controls. Guests see their own processed photo thumbnails;
+the capability API does not expose other contributors' photos or originals.
+Advanced photo management remains at
+`/projects/:id/photos?view=library`. Friends use `/collect/:inviteId#secret`, an
+upload-only page with no account session/library access. Twenty pages need 24 ready
+photos, with 26 recommended. Owner readiness updates every three seconds.
+
+Start `npm.cmd run studio:worker` from the backend in a separate terminal. It is required to turn uploaded originals into READY photos and previews. Album photo uploads support JPEG, PNG, WebP, and single-image HEIC/HEIF. The worker converts HEIC/HEIF to full-resolution JPEG for print and WebP for the editor. The worker and API share the existing private R2 storage and database.
+
+Photos, Design, Preview and Cart are shown as a compact progress indicator. The editor centres the book above a horizontal page strip and editing tools; photo position and album specifications expand on demand. Preview hides editing controls and uses the full workspace. **Review & continue** opens the same branded modal used by setup, with quality checks, explicit design approval, optional print details and **Add to cart**. Returning to the preview keeps the selected page.
+
+The editor page strip loads photo artwork only for visible/nearby thumbnails and retains visited thumbnails for the current album. Thumbnails use the same signature-stable private image component as the canvas. Preview hides and disables the library while preserving its decoded images. Editor processing refreshes stop their four-second cadence when the API reports no active uploads, returning to the five-minute URL renewal; refreshes skip hidden/offline tabs. Private responses remain `private, no-store` with no persistent photo cache. Run `npm run test:previews:browser` for the 100-page network regression; `.artifacts/studio-preview-network.json` records request counts without private URLs.
+
+The sidebar stays on the panel chosen by the user. Selecting a photo, text box or element changes only the contextual toolbar above the book. Text can also be edited from its toolbar or by double-clicking it, without navigating away from the current panel. Photo tools include crop/zoom, position, layers, page layout, margins and full-page placement; element tools include position, opacity, flip and layers. Page tools support single/multiple photo layouts and locks. Layout and margin changes use the existing undo/autosave flow, and removed placements leave originals in the photo library.
 
 The real editor offers Everyday/Travel/Celebration templates, initial auto-layout, photo placement, captions, crop positioning, page order, undo/redo, autosave and preview. `/workspace` is still a separate illustrative sample. Customer photos/documents are not persisted in browser storage. In saved preview mode, **Add to cart** takes the album and its configuration to the main website for delivery and checkout. AI and approved print proof/export remain pending.
 
@@ -116,18 +151,18 @@ records were inserted there. The backend was rebuilt with the new project routes
 
 ## Collection/editor verification - 23 October 2026
 
-Both Studio migrations are applied to the same Neon database. Backend build, 13 PostgreSQL tests and 9 storage tests pass. The real private-storage upload/preview check passed using synthetic pixels removed afterward. Studio lint, types and seven foundation tests pass. Browser checks passed configured handoff, owner/guest uploads, QR isolation, automatic refresh, the 24-photo redirect, templates, autosave, undo/redo, reload and preview at 320/390/768/1440px; screenshots were inspected.
+Both Studio migrations are applied to the same Neon database. Backend build, 13 PostgreSQL tests and 9 storage tests pass. The real private-storage upload/preview check passed using synthetic pixels removed afterward. Studio lint, types and seven foundation tests pass. Browser checks cover configured handoff, owner/guest uploads, QR isolation, readiness refresh, explicit manual design, templates, autosave, undo/redo, reload and responsive preview. Run `npm run test:onboarding:browser` for the focused customer flow; screenshots are saved in `.artifacts/onboarding-*.png`. This runner uses local fixtures without customer data or real provider writes.
 
 Private URL signing now respects the SDK clock correction after discovering a 5.5-hour machine clock offset. Keep host time synchronized for accurate timestamps.
 
-Phone sharing requires a deployed HTTPS Studio address and reachable API with matching CORS. Localhost QR links are for same-machine testing only. Signing in from the private-screen gate opens a new storefront tab, preserving the selected album URL; return to Studio after login.
+Phone sharing requires a deployed HTTPS Studio address and reachable API with matching CORS. Localhost QR links are for same-machine testing only. The customer entry gate signs in through the storefront and returns automatically to the selected Studio album. Other account links can still open the storefront separately.
 
 Final production check (23 October): the Studio production build passed under the memory watchdog, with a sampled peak of 807 MiB and at least 2138 MiB free RAM. After publishing and verifying the nine approved website assets under the CDN `website/` section, the storefront CDN-manifest release gate, all 14 integration tests, and production build passed (954 MiB peak, at least 2861 MiB free RAM). Both dev servers are available again.
 
 
 ## Checkout handoff
 
-Save the design, open **Preview book**, fill every required photo slot and select **Add to cart**. Studio submits the saved revision to the same backend and redirects to the configured storefront `/cart`. The main website handles quantity, saved-design review, delivery, coupons, order creation and hosted payment. An edited project must be re-added to update its cart snapshot; an existing order always retains its purchased version. Admin Orders and Studio Albums share that attachment. A digital review is not a production proof.
+Open **Preview book** (pending changes are saved first), fill every required photo slot, then choose **Review & continue**. Check the saved design, explicitly approve it and select **Add to cart**. The dialog shows **Opening your cart** during the handoff and stays recoverable if the request fails. Studio submits the saved revision to the same backend and redirects to the configured storefront `/cart`. The main website handles quantity, saved-design review, delivery, coupons, order creation and hosted payment. An edited project must be re-added to update its cart snapshot; an existing order always retains its purchased version. Admin Orders and Studio Albums share that attachment. A digital review is not a production proof.
 
 
 ## Album lifecycle
@@ -137,3 +172,39 @@ The shelf chooses Add photos, Continue design, Review album, View cart, Complete
 More options contains Move to Trash. Trash closes invites, removes cart entries and retains albums for exactly 15 days from the first move. Restore never reopens shared links or recreates cart items. Delete permanently is an inline action in Trash, with no modal. Order-linked records and assets are retained for fulfilment; deleting a shelf album does not cancel an order.
 
 The existing backend media worker performs expiry and retryable private-object cleanup every minute. Keep `npm run studio:worker` (or `studio:worker:prod`) continuously running in production. API checks enforce the restore deadline even when the worker is temporarily offline. Physical storage cleanup follows asynchronously and retries failures.
+
+
+## Drag controls
+
+Drag photo and element tiles directly onto the page; photos drop into photo frames. On touch screens, hold a tile briefly before dragging; swipe normally to scroll the library. Objects move and resize inside the current page margins, including rotated objects. Double-click a photo or use Crop > Drag photo to reposition it inside its frame. Arrow keys nudge selected objects; Shift increases the step. Position, crop, opacity and margin controls include sliders alongside numeric fields. Each completed drag is one undo step and autosaves after release. Escape cancels an active object drag.
+
+Run `npm run test:gestures:browser` for fixture-only Chrome checks of photo drops, element placement, margin constraints, frame resizing, crop panning, slider updates, undo and deferred autosave.
+
+The customer editor progress steps open from the compact Design/Preview control beside the album details in the header, keeping the canvas free of a separate timeline row.
+
+
+## Layout and font library
+
+The top Page layout control uses visual cards with the common landscape sample, photo-count filtering and selected states. The spread rail uses larger, clearly selected thumbnail buttons. Object position, layers, crop and margin controls live in the top toolbar; the sidebar focuses on content.
+
+Text and captions include 18 additional families: Lora, Merriweather, Playfair Display, Cormorant Garamond, EB Garamond, Libre Baskerville, Montserrat, Poppins, Open Sans, Raleway, Nunito, Quicksand, Oswald, Bebas Neue, Caveat, Dancing Script, Pacifico and Great Vibes. Fontsource WOFF2 assets are self-hosted and load when used. Their original license files, package versions, source URLs and hashes are preserved in `../packages/studio-design/fonts`. See [Fontsource self-hosting documentation](https://fontsource.org/docs/getting-started/install).
+
+Run `node ../packages/studio-design/sync-studio-design.mjs --check` to verify rendering, geometry, font assets and page appearance stay identical across Studio, storefront, API and admin. Admin printing waits for every used album font and original photo to load. Deploy the backend font validation with the updated clients; no database migration is required.
+
+
+## Text style presets
+
+The Text tab includes 24 editable font combinations across Travel, Wedding, Family, Baby, Celebrations and Everyday, with category filtering and search. Each composition uses the existing self-hosted fonts and ordinary text boxes, so its words, font, colour and placement remain editable and printable. Adding a composition is one undo step; locked pages and the 20-box page limit apply to the entire addition. Caption settings are collapsible, and font, size and alignment use accessible styled dropdowns with font previews.
+
+Run `npm run test:text:browser` for fixture-only Chrome checks of dropdown saves, categories, search, independent text editing, undo/redo, preview and 390/320px layouts. Preset geometry and capacity checks also run with `npm test`.
+
+
+Customer preview keeps album options and plain-language photo notices in the collapsible Album details & review section. The final popup asks only for design consent; it does not show print specifications or photo reports. Review loading is shared across preview and consent, so reopening the popup does not issue another review request. Editing the saved design requires fresh approval before cart. Run `npm run test:approval:browser` for fixture-only desktop/mobile consent, saved-version and cart-handoff checks.
+### Studio recovery, media, and print jobs
+
+- The editor keeps recovery drafts on the current device for up to 48 hours. A draft belongs to one signed-in account and album. Studio asks before applying a draft over a newer saved revision.
+- The customer editor requests photo metadata separately from the design. It signs visible media in batches. New uploads use a 320 px library thumbnail, a 1600 px canvas preview, and an original for print. Older uploads keep their existing previews.
+- My Albums and direct Preview can load private data on the server after Studio establishes its short-lived, read-only session. The browser still uses the existing API session for approval, editing, and checkout. Deploy the Studio and API changes together.
+- Apply backend Prisma migrations before enabling print packages. Run the media and print services as supervised backend processes. The example systemd units live in `backend/deploy`. Use `pnpm studio:worker:prod --health` from the backend to check the media heartbeat, queue, and recent failures.
+- Admin print packages include the approved order snapshot, printer dimensions, and full-resolution customer artwork. Set the cover and spine dimensions on the printer profile, then approve the order against that profile. The admin can request a package, monitor it, and download the archive when it is ready.
+

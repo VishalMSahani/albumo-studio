@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PhotographerProfileContext } from "../../../../packages/business-contracts/index";
 import { Button } from "@/components/base/buttons/button";
@@ -13,6 +14,8 @@ import {
 } from "./BusinessProvider";
 import { PhotographerProfileForm } from "./PhotographerProfileForm";
 import { ProfileDetails } from "./ProfileDetails";
+import { createGalleryApi } from "@/features/galleries/api";
+import type { GallerySummary } from "../../../../packages/gallery-contracts/index";
 
 export function PhotographerWorkspace({
   mode,
@@ -126,17 +129,18 @@ function ProfileResource({
     <div className="business-content space-y-8">
       <header className="rounded-3xl border border-border-button-default bg-background-primary-default p-6 sm:p-8">
         <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Photographer workspace</p>
-        <h1 className="mt-3 text-title-1-medium text-text-primary">{context.profile.displayName}</h1>
+        <h1 className="mt-3 text-title-1-medium text-text-primary">Your client galleries</h1>
         <p className="mt-3 max-w-2xl text-body-regular text-text-secondary">
-          From a private photo gallery to a designed album, everything starts with your client’s favourites.
+          Create a gallery for {context.profile.displayName}, upload the photos, and collect your client’s favourites for their album.
         </p>
         <Link
           className="mt-6 inline-flex rounded-xl bg-button-primary px-5 py-3 text-body-medium text-foreground-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           href={businessHref("/business/galleries", id)}
         >
-          Open client galleries
+          Create or manage galleries
         </Link>
       </header>
+      <GalleryDashboard businessId={id} />
       <section aria-labelledby="workflow-heading" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -182,4 +186,19 @@ function ProfileResource({
       </p>
     </div>
   );
+}
+
+function GalleryDashboard({ businessId }: { businessId: string }) {
+  const [galleries, setGalleries] = useState<GallerySummary[] | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void createGalleryApi(businessId).list({ page: 1, limit: 4, status: "", search: "" }, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setGalleries(result.galleries.filter((gallery) => gallery.businessId === businessId));
+    }).catch(() => { if (!controller.signal.aborted) setGalleries([]); });
+    return () => controller.abort();
+  }, [businessId]);
+  return <section aria-labelledby="recent-galleries" className="space-y-4">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Start here</p><h2 id="recent-galleries" className="mt-2 text-title-2-medium text-text-primary">Recent galleries</h2></div><Link className="text-body-2-medium text-accent-600 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring" href={businessHref("/business/galleries", businessId)}>View all galleries →</Link></div>
+    {galleries === null ? <p role="status" className="text-body-2-regular text-text-secondary">Loading galleries…</p> : galleries.length ? <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">{galleries.map((gallery) => <li key={gallery.id}><Link className="block overflow-hidden rounded-2xl border border-border-button-default bg-background-primary-default outline-none hover:border-accent-600 focus-visible:ring-2 focus-visible:ring-border-focus-ring" href={businessHref(`/business/galleries/${gallery.id}`, businessId)}><div className="relative aspect-square bg-background-secondary-default">{gallery.coverThumbnailUrl ? <Image src={gallery.coverThumbnailUrl} alt="" fill unoptimized referrerPolicy="no-referrer" className="object-cover" sizes="(max-width: 640px) 50vw, 25vw" /> : <span className="grid h-full place-items-center text-caption-1-medium text-text-tertiary">{gallery.photoCount ? "Preparing previews" : "Add photos"}</span>}</div><div className="p-3"><h3 className="truncate text-body-2-semibold text-text-primary">{gallery.title}</h3><p className="mt-1 truncate text-caption-1-regular text-text-secondary">{gallery.clientName} · {gallery.status.toLowerCase()}</p></div></Link></li>)}</ul> : <p className="rounded-2xl border border-dashed border-border-button-default p-5 text-body-2-regular text-text-secondary">No galleries yet. Create a draft to start uploading photos.</p>}
+  </section>;
 }

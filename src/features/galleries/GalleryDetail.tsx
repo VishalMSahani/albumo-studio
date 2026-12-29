@@ -199,8 +199,10 @@ function GalleryContent({
   const [reviewError, setReviewError] = useState("");
   const [closeConfirmed, setCloseConfirmed] = useState(false);
   const [expiry, setExpiry] = useState("7");
+  const [protectLink, setProtectLink] = useState(false);
+  const [sharePassword, setSharePassword] = useState("");
   const [replaceConfirmed, setReplaceConfirmed] = useState(false);
-  const [link, setLink] = useState<{ shareId: string; url: string } | null>(
+  const [link, setLink] = useState<{ shareId: string; url: string; password?: string } | null>(
     null,
   );
   const [copyMessage, setCopyMessage] = useState("");
@@ -236,6 +238,7 @@ function GalleryContent({
   const dirty =
     title.trim() !== gallery.title || clientName.trim() !== gallery.clientName;
   const ids = selectedPhotoIds(detail.selections, selectionShare);
+  const hasSubmittedSelection = detail.selections.some((selection) => selection.status === "SUBMITTED");
   const visiblePhotos = selectedOnly
     ? detail.photos.filter((photo) => ids.has(photo.id))
     : detail.photos;
@@ -314,6 +317,10 @@ function GalleryContent({
       setFormError("Choose a client link expiry from 1 to 30 days.");
       return;
     }
+    if (protectLink && (sharePassword.length < 8 || sharePassword.length > 128)) {
+      setFormError("Use a gallery password between 8 and 128 characters.");
+      return;
+    }
     if (detail.share && !replaceConfirmed) {
       setFormError("Confirm replacement of the previous client link first.");
       return;
@@ -322,6 +329,7 @@ function GalleryContent({
     const body = Object.freeze({
       token: privateShareToken(),
       expiresInDays: days,
+      ...(protectLink ? { password: sharePassword } : {}),
       baseVersion: gallery.version,
       requestId: crypto.randomUUID(),
     });
@@ -335,7 +343,8 @@ function GalleryContent({
           body.token,
         );
         commitShare(next);
-        setLink({ shareId: next.share.id, url });
+        setLink({ shareId: next.share.id, url, password: body.password });
+        setSharePassword("");
         setReplaceConfirmed(false);
         setCopyMessage("");
       },
@@ -344,10 +353,10 @@ function GalleryContent({
   async function copy() {
     if (!currentLink) return;
     try {
-      await navigator.clipboard.writeText(currentLink);
+      await navigator.clipboard.writeText(`Your Albumo gallery: ${currentLink}${link?.password ? `\nGallery password: ${link.password}` : ""}`);
       if (!scope.current?.signal.aborted)
         setCopyMessage(
-          "Exact private link copied. Share it only with your client.",
+          "Client message copied with the private link and password when set.",
         );
     } catch {
       if (scope.current?.signal.aborted) return;
@@ -580,8 +589,8 @@ function GalleryContent({
                   ? controlledImageUrl(photo.thumbnailUrl || photo.previewUrl)
                   : null;
               return (
-                <li key={photo.id}>
-                  <div className="gallery-photo-preview">
+                <li key={photo.id} className={`!overflow-hidden !rounded-xl transition-opacity duration-200 motion-reduce:transition-none ${ids.has(photo.id) ? "!border-accent-600 ring-2 ring-accent-600" : hasSubmittedSelection ? "opacity-55" : ""}`}>
+                  <div className="gallery-photo-preview relative !aspect-square">
                     {preview ? (
                       <Image
                         src={preview}
@@ -590,6 +599,7 @@ function GalleryContent({
                         height={photo.height || 600}
                         unoptimized
                         referrerPolicy="no-referrer"
+                        className="!object-cover"
                       />
                     ) : (
                       <span>
@@ -598,6 +608,7 @@ function GalleryContent({
                           : photo.status.toLowerCase()}
                       </span>
                     )}
+                    {ids.has(photo.id) && <span className="absolute right-2 top-2 rounded-full bg-accent-600 px-2 py-1 text-caption-1-semibold text-foreground-full">Selected</span>}
                   </div>
                   <div className="gallery-photo-caption">
                     <strong>{photo.filename}</strong>
@@ -720,6 +731,7 @@ function GalleryContent({
                         : "Expired"}
                   </dd>
                 </div>
+                <div><dt>Access</dt><dd>{detail.share.passwordProtected ? "Link and password" : "Private link"}</dd></div>
                 <div>
                   <dt>Expires</dt>
                   <dd>
@@ -744,12 +756,13 @@ function GalleryContent({
                     onFocus={(event) => event.target.select()}
                   />
                 </label>
+                {link?.password && <label className="business-field">Gallery password<input type="text" readOnly value={link.password} autoComplete="off" onFocus={(event) => event.target.select()} /></label>}
                 <Button
                   className="business-button business-secondary"
                   color="secondary"
                   onPress={() => void copy()}
                 >
-                  Copy exact client link
+                  Copy client message
                 </Button>
                 <p role="status">{copyMessage}</p>
                 <p>
@@ -787,6 +800,8 @@ function GalleryContent({
                     onChange={(event) => setExpiry(event.target.value)}
                   />
                 </label>
+                <label className="gallery-check"><input type="checkbox" checked={protectLink} onChange={(event) => setProtectLink(event.target.checked)} /> Add a gallery password</label>
+                {protectLink && <label className="business-field">Gallery password<input type="password" minLength={8} maxLength={128} required autoComplete="new-password" value={sharePassword} onChange={(event) => setSharePassword(event.target.value)} /><span className="text-caption-1-regular text-text-secondary">Share this password privately with your client. It cannot be recovered after you leave this page.</span></label>}
                 {detail.share && (
                   <label className="gallery-check">
                     <input
