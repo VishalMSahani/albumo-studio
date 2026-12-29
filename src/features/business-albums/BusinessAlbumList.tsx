@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BusinessAlbum } from "../../../../packages/business-album-contracts/index";
+import type { BusinessAlbum } from "@/contracts/business-album-contracts";
 import { Button } from "@/components/base/buttons/button";
 import {
   BusinessLoading,

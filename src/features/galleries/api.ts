@@ -12,7 +12,7 @@ import type {
   GalleryUploadTicket,
   UpdateGallery,
   VersionedGalleryMutation,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 import { api } from "@/lib/api-client";
 
 export const galleryRoot = (businessId: string) =>

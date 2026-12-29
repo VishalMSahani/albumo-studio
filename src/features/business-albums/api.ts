@@ -3,7 +3,7 @@ import type {
   BusinessAlbumList,
   BusinessAlbumSelectionContext,
   CreateBusinessAlbum,
-} from "../../../../packages/business-album-contracts/index";
+} from "@/contracts/business-album-contracts";
 import { api, ApiError } from "@/lib/api-client";
 
 export const albumIdPattern =

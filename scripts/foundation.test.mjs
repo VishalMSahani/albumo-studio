@@ -5,6 +5,23 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 
+test("Studio source imports stay inside the standalone deployment", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const files = ts.sys.readDirectory(path.join(root, "src"), [".ts", ".tsx", ".mts"]);
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const { importedFiles } = ts.preProcessFile(readFileSync(file, "utf8"));
+    for (const { fileName } of importedFiles) {
+      if (!fileName.startsWith(".")) continue;
+      const target = path.resolve(path.dirname(file), fileName);
+      assert.ok(
+        target.startsWith(root + path.sep),
+        `${path.relative(root, file)} imports ${fileName} outside Studio`,
+      );
+    }
+  }
+});
+
 function load(file, env = { NODE_ENV: "test" }) {
   const source = readFileSync(new URL("../" + file, import.meta.url), "utf8");
   const js = ts.transpileModule(source, {

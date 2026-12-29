@@ -1,7 +1,7 @@
 import type {
   BusinessValidationDetails,
   PhotographerProfileFields,
-} from "../../../../packages/business-contracts/index";
+} from "@/contracts/business-contracts";
 
 export type FieldErrors = Record<string, string>;
 

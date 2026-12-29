@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ClientGallery,
   GalleryPhoto,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 import { Button } from "@/components/base/buttons/button";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { clientGalleryApi, galleryTokenPattern } from "./api";

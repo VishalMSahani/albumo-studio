@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PhotographerProfileContext } from "../../../../packages/business-contracts/index";
+import type { PhotographerProfileContext } from "@/contracts/business-contracts";
 import { Button } from "@/components/base/buttons/button";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { accessError, businessApi, businessHref } from "./api";
@@ -15,7 +15,7 @@ import {
 import { PhotographerProfileForm } from "./PhotographerProfileForm";
 import { ProfileDetails } from "./ProfileDetails";
 import { createGalleryApi } from "@/features/galleries/api";
-import type { GallerySummary } from "../../../../packages/gallery-contracts/index";
+import type { GallerySummary } from "@/contracts/gallery-contracts";
 
 export function PhotographerWorkspace({
   mode,

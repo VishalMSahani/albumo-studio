@@ -3,7 +3,7 @@ import type {
   GallerySelection,
   SaveGallerySelection,
   SubmitGallerySelection,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 import { ApiError } from "@/lib/api-client";
 import { clientGalleryApi } from "./api";
 

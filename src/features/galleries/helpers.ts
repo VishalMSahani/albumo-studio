@@ -3,7 +3,7 @@ import type {
   GalleryPhoto,
   GallerySelection,
   GallerySummary,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 
 export const MAX_GALLERY_PHOTOS = 500;
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;

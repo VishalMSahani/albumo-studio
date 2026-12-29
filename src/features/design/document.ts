@@ -4,7 +4,7 @@ import {
   CUSTOM_COVER,
   type CoverWrap,
 } from "./cover-model";
-import type { BusinessAlbumSource } from "../../../../packages/business-album-contracts/index";
+import type { BusinessAlbumSource } from "@/contracts/business-album-contracts";
 import type { Configuration } from "../collection/types";
 import type { PageAppearance } from "./page-appearance";
 import type { LayoutFields, PhotoPlacement } from "./layout-model";

@@ -14,7 +14,7 @@ import type {
   PhotographerProfileContext,
   PhotographerProfileFields,
   UpdatePhotographerProfile,
-} from "../../../../packages/business-contracts/index";
+} from "@/contracts/business-contracts";
 import { Button } from "@/components/base/buttons/button";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import { accessError, businessApi, businessHref, uncertainError } from "./api";

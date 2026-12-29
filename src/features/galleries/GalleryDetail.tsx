@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   GalleryDetail as Detail,
   GalleryShareResult,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 import { Button } from "@/components/base/buttons/button";
 import {
   BusinessLoading,

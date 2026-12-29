@@ -4,7 +4,7 @@ import type {
   BusinessSummary,
   PhotographerProfileContext,
   UpdatePhotographerProfile,
-} from "../../../../packages/business-contracts/index";
+} from "@/contracts/business-contracts";
 import { api, ApiError } from "@/lib/api-client";
 
 const root = "/api/v1/business";

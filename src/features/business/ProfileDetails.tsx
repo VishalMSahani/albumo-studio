@@ -1,4 +1,4 @@
-import type { PhotographerProfileFields } from "../../../../packages/business-contracts/index";
+import type { PhotographerProfileFields } from "@/contracts/business-contracts";
 
 export function ProfileDetails({
   profile,

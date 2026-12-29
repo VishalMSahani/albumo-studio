@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import type {
   BusinessAlbum,
   BusinessAlbumSelectionContext,
-} from "../../../../packages/business-album-contracts/index";
+} from "@/contracts/business-album-contracts";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import {

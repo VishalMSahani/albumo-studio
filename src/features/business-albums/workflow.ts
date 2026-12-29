@@ -1,7 +1,7 @@
 import type {
   BusinessAlbum,
   CreateBusinessAlbum,
-} from "../../../../packages/business-album-contracts/index";
+} from "@/contracts/business-album-contracts";
 import { ApiError } from "@/lib/api-client";
 
 /** An uncertain creation owns its exact payload until acknowledged or explicitly reviewed. */

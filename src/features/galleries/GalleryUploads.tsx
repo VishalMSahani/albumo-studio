@@ -5,7 +5,7 @@ import type {
   CompleteGalleryUpload,
   CreateGalleryUpload,
   GalleryPhoto,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 import { Button } from "@/components/base/buttons/button";
 import { useBusiness } from "@/features/business/BusinessProvider";
 import { accessError, uncertainError } from "@/features/business/api";

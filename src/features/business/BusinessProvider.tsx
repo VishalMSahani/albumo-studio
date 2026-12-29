@@ -15,7 +15,7 @@ import {
 import type {
   BusinessContext,
   BusinessSummary,
-} from "../../../../packages/business-contracts/index";
+} from "@/contracts/business-contracts";
 import { Button } from "@/components/base/buttons/button";
 import { useStudioSession } from "@/features/session/SessionProvider";
 import { ApiError, errorMessage } from "@/lib/api-client";

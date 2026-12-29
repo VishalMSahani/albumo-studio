@@ -17,6 +17,8 @@ Open **http://localhost:3001**. The existing storefront runs on 3000, admin norm
 
 The `@albumo/tokens` file dependency is bundled in `vendor/albumo-tokens`, so this repository can be cloned, installed and deployed independently.
 
+Studio imports the business, album and gallery API types from `@/contracts`. When a shared contract changes, copy its `../packages/<name>/index.d.ts` into `src/contracts/<name>/` and commit the updated declaration with the Studio changes. The deployment only has access to this repository.
+
 Keep the checked-in `.npmrc`: `install-links=true` installs tokens as a local copy,
 allowing each app's bundler to stay inside its own directory. After a token change,
 bump the shared package version and run `npm install @albumo/tokens` in each app.

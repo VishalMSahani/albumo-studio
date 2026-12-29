@@ -3,7 +3,7 @@ import type {
   GallerySelection,
   SaveGallerySelection,
   SubmitGallerySelection,
-} from "../../../../packages/gallery-contracts/index";
+} from "@/contracts/gallery-contracts";
 import { API_BASE_URL, ApiError } from "@/lib/api-client";
 
 export const galleryTokenPattern = /^[a-f0-9]{64}$/;
